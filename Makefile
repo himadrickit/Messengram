@@ -11,13 +11,16 @@
 #   make check     sanity-check that the sources are the DM-only ones
 
 BUNDLE ?= Instagram.apkm
-FLAGS  ?= --clone --shrink
+FLAGS  ?= --clone --shrink --continue-on-error
 IMAGE  ?= feurstagram-build
 VOLUME ?= feur-gradle
 LOG    ?= build.log
+# Optional native libraries to drop from the APK (comma separated), e.g.
+#   make build DROP_LIBS=librtc.so,libtorchmerged.so,libpytorchjnimerged.so
+DROP_LIBS ?=
 
 DOCKER_RUN = docker run --rm --platform linux/amd64 \
-	--env-file .env \
+	--env-file .env -e FEURSTAGRAM_DROP_LIBS=$(DROP_LIBS) \
 	-v "$(CURDIR):/work" -v $(VOLUME):/root/.gradle \
 	$(IMAGE)
 
@@ -29,11 +32,11 @@ help:
 .env:
 	@echo "Missing .env: cp .env.example .env and fill it in." >&2; exit 1
 
-debug: .env
+build: .env
 	$(DOCKER_RUN) ./build.sh $(BUNDLE) $(FLAGS) --debug 2>&1 | tee $(LOG)
 	@$(MAKE) --no-print-directory status
 
-build: .env
+release: .env
 	$(DOCKER_RUN) ./build.sh $(BUNDLE) $(FLAGS) 2>&1 | tee $(LOG)
 	@$(MAKE) --no-print-directory status
 
@@ -68,7 +71,7 @@ image: .env
 check:
 	@grep -q "interceptBack" extensions/extension/src/main/java/com/feurstagram/extension/TopBar.java && echo "ok  TopBar (navigation)"
 	@grep -q "DM-only navigation" patches/src/main/kotlin/com/feurstagram/patches/settings/BackHistoryPatch.kt && echo "ok  DM-only navigation patch"
-	@grep -q "ADAPTER_CLASS_STRINGS" patches/src/main/kotlin/com/feurstagram/patches/quoicouview/QuoicouviewPatch.kt && echo "ok  adapter fingerprint (v458)"
+	@grep -q "ADAPTER_CLASS_STRINGS" patches/src/main/kotlin/com/feurstagram/patches/shared/PatchHelpers.kt && echo "ok  adapter fingerprint (v458)"
 	@for f in extensions/extension/src/main/java/com/feurstagram/extension/LimitFeed.java \
 	          patches/src/main/kotlin/com/feurstagram/patches/network/FeedItemFilterPatch.kt \
 	          patches/src/main/kotlin/com/feurstagram/patches/network/LimitFeedToFollowingPatch.kt; do \

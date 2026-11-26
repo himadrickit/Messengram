@@ -8,7 +8,6 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
-import com.feurstagram.patches.quoicouview.quoicouviewAssetsPatch
 import com.feurstagram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import com.feurstagram.patches.shared.Constants.EXTENSION
 
@@ -44,17 +43,14 @@ internal object TabBarBinderFingerprint : Fingerprint(
 
 @Suppress("unused")
 val settingsEntryPointPatch = bytecodePatch(
-    name = "Settings entry point",
-    description = "Opens the Feurstagram settings on a long-press of the Home tab, " +
-        "and installs the surface hiders and update check.",
+    name = "DM-only UI hook",
+    description = "Installs the DM-only interface (hidden navigation bar, top bar, Messages as the " +
+        "landing page, hidden Notes and Instants) when the tab bar is built.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 
     extendWith(EXTENSION)
-
-    // The card presenting Quoicouview mode, shown from this entry point, needs its screenshot.
-    dependsOn(quoicouviewAssetsPatch)
 
     execute {
         TabBarBinderFingerprint.method.apply {

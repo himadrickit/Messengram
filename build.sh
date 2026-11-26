@@ -10,7 +10,8 @@
 #   --install   install the result on the connected ADB device
 #   --debug     enable the Debug bridge patch: the settings become drivable over
 #               ADB broadcasts (see extensions/.../DebugBridge.java). Never ship it.
-#   --shrink    drop native libraries for every ABI except FEURSTAGRAM_KEEP_ABI
+#   --shrink    drop native libraries for every ABI except FEURSTAGRAM_KEEP_ABI (and any
+#               named in FEURSTAGRAM_DROP_LIBS)
 #               (default: arm64-v8a) from the output APK — the biggest single
 #               contributor to a "universal" merged APK's install size, since a
 #               device only ever loads the one ABI it matches anyway. Also runs
@@ -214,6 +215,17 @@ if [ "$SHRINK" -eq 1 ]; then
         # match this particular APK's set of bundled ABIs; that is not an error.
         zip -q -d "$OUT" "${DROP_PATTERNS[@]}" || [ $? -eq 12 ]
         IFS=','; echo "    dropped native libs for: ${DROPPED_NAMES[*]}"; unset IFS
+    fi
+
+    # Optional: named native libraries dropped from every ABI folder left. A library
+    # that is loaded at startup would crash the app, so this is opt-in and meant to
+    # be tried one library at a time (FEURSTAGRAM_DROP_LIBS=librtc.so,libtorchmerged.so).
+    if [ -n "${FEURSTAGRAM_DROP_LIBS:-}" ]; then
+        IFS=',' read -ra EXTRA_LIBS <<< "$FEURSTAGRAM_DROP_LIBS"
+        EXTRA_PATTERNS=()
+        for lib in "${EXTRA_LIBS[@]}"; do EXTRA_PATTERNS+=("lib/*/$lib"); done
+        zip -q -d "$OUT" "${EXTRA_PATTERNS[@]}" || [ $? -eq 12 ]
+        IFS=','; echo "    dropped native libs: ${EXTRA_LIBS[*]}"; unset IFS
     fi
 
     # Resource densities: best-effort, since it needs aapt2 from the SDK

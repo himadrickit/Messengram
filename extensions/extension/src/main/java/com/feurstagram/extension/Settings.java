@@ -113,15 +113,10 @@ public final class Settings {
     public static void installHomeTabWatcher(ViewGroup tabBar) {
         if (tabBar == null) return;
         Activities.track(tabBar.getContext());
-        Grayscale.install(tabBar.getContext());
-        Hiders.installCommentButtonHider();
-        TimerPill.install(tabBar.getContext());
+        // Landing on Messages. No settings entry, update check, grayscale or timer: the
+        // settings page is not reachable in this build.
         tabBar.getViewTreeObserver().addOnGlobalLayoutListener(new HomeTabWatcher(tabBar));
-        ProfileSettingsButton.install(tabBar);
         Hiders.installAll(tabBar);
-        Context activity = getActivityContext(tabBar);
-        // No first-run cards (follow, Quoicouview, "What's new") and no launch update check: the
-        // check is a network request to GitHub on every start.
     }
 
     /**
