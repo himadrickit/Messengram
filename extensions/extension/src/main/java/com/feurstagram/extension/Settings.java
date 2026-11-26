@@ -120,10 +120,8 @@ public final class Settings {
         ProfileSettingsButton.install(tabBar);
         Hiders.installAll(tabBar);
         Context activity = getActivityContext(tabBar);
-        // No "follow the official account" card. The card presenting Quoicouview mode
-        // still comes first; "What's new" waits until it is dismissed.
-        QuoicouviewIntro.maybeShow(activity, () -> UpdateChecker.checkWhatsNew(activity));
-        UpdateChecker.check(activity);
+        // No first-run cards (follow, Quoicouview, "What's new") and no launch update check: the
+        // check is a network request to GitHub on every start.
     }
 
     /**

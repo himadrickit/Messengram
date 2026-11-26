@@ -37,10 +37,26 @@ private const val ROW_HOLDER = "Lcom/feurstagram/extension/StoriesTrayRow\$Holde
 // Instagram's list adapter ("IgRecyclerViewAdapter", the name survives in a
 // diagnostics string of its constructor). It is built from a builder holding
 // its row types ("item definitions"), and the inbox is one of them.
+//
+// Up to v456 the constructor itself held the "mDefinitions" diagnostics string. In
+// v458 that string lives in a separate definition-registry class, and the adapter is
+// told apart by its own setModel error instead, so the anchor is a string anywhere in
+// the adapter's class: either one, constructor taking the builder.
+private val ADAPTER_CLASS_STRINGS = setOf(
+    "IgRecyclerViewAdapter.mDefinitions",
+    "setModel with invalid index %d, size: %d",
+)
+
 internal object IgRecyclerViewAdapterFingerprint : Fingerprint(
     name = "<init>",
-    strings = listOf("IgRecyclerViewAdapter.mDefinitions"),
-    custom = { method, _ -> method.parameterTypes.size == 1 },
+    custom = { method, classDef ->
+        method.parameterTypes.size == 1 && classDef.methods.any { sibling ->
+            sibling.implementation?.instructions?.any { instruction ->
+                ((instruction as? ReferenceInstruction)?.reference as? StringReference)
+                    ?.string?.let { text -> text in ADAPTER_CLASS_STRINGS } == true
+            } == true
+        }
+    },
 )
 
 // The stories tray's tap handler: before opening the viewer it checks that the
@@ -129,7 +145,7 @@ val quoicouviewPatch = bytecodePatch(
     description = "Lets the experimental Quoicouview mode put the stories tray at the top of the " +
         "Direct inbox, as a row of the inbox list, open stories from there the way the feed " +
         "opens them, and reach the story camera from Messages as from Home.",
-    default = true,
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 

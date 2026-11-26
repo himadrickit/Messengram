@@ -54,6 +54,9 @@ public final class TopBar {
     private static String sRequested;
     private static long sRequestedAt;
 
+    /** The window the Keeper last saw, for the Back hook, which has no view of its own. */
+    private static WeakReference<View> sWindow = new WeakReference<>(null);
+
     /** Install on the tab-bar root; inert unless the navigation bar is hidden. */
     static void install(ViewGroup root) {
         if (root == null || !Config.isNavbarHidden()) return;
@@ -102,7 +105,10 @@ public final class TopBar {
                 View window = scope.getRootView();
                 if (window == null) return;
 
+                sWindow = new WeakReference<>(window);
                 hideBar(window, context);
+                lockPager(window, context);
+                keepHomeAway(window, context);
 
                 View header = byId(window, context, "direct_inbox_action_bar");
                 if (header == null) return; // the Messages header is not built yet
@@ -117,6 +123,97 @@ public final class TopBar {
             } catch (Throwable ignored) {
                 // A header that stays as Instagram drew it is fine; taking Instagram down is not.
             }
+        }
+    }
+
+    // --- Swiping ---------------------------------------------------------------------------
+
+    /**
+     * No sideways swipe between pages: the pager stops taking touch input. Pages are still
+     * changed by pressing their tab ({@code setCurrentItem}), which is all the header's
+     * Search button and the landing on Messages do. A pager whose method is not found
+     * (obfuscated differently) is left alone: the swipe skipper still sends it back.
+     */
+    private static WeakReference<View> sLocked = new WeakReference<>(null);
+
+    private static void lockPager(View window, Context context) {
+        View pager = byId(window, context, "swipeable_tab_view_pager");
+        if (pager == null || sLocked.get() == pager) return;
+        try {
+            // The patch makes every later call say "off" for this pager too; this is the first one.
+            pager.getClass().getMethod("setUserInputEnabled", boolean.class).invoke(pager, false);
+            sLocked = new WeakReference<>(pager);
+        } catch (Throwable ignored) {
+            // not a ViewPager2 with its public method: nothing to lock
+        }
+    }
+
+    /** Called from ViewPager2.setUserInputEnabled: the page pager never takes touch input. */
+    public static boolean userInput(View pager, boolean enabled) {
+        return enabled && !isPagePager(pager);
+    }
+
+    /** Called from ViewPager2.setCurrentItem(item, smooth): the page pager never slides. */
+    public static boolean smoothScroll(View pager, boolean smooth) {
+        return smooth && !isPagePager(pager);
+    }
+
+    private static boolean isPagePager(View pager) {
+        try {
+            if (pager == null || !Config.isNavbarHidden()) return false;
+            int id = Hiders.resolveId(pager.getContext(), "swipeable_tab_view_pager");
+            return id != 0 && pager.getId() == id;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    // --- Staying off Home --------------------------------------------------------------------
+
+    /**
+     * Home is never to be on screen. Whenever it is the selected page (the app opens on it, or
+     * Back walked onto it) Messages is pressed, and the pager is kept out of sight for the
+     * moment that takes. Home still exists inside the app, with its feed and tray blocked.
+     */
+    private static void keepHomeAway(View window, Context context) {
+        View home = byId(window, context, "feed_tab");
+        View direct = byId(window, context, "direct_tab");
+        View pager = byId(window, context, "swipeable_tab_view_pager");
+        if (home == null || direct == null) return;
+        boolean onHome = home.isSelected() && !direct.isSelected();
+        if (pager != null) {
+            int wanted = onHome ? View.INVISIBLE : View.VISIBLE;
+            if (pager.getVisibility() != wanted) pager.setVisibility(wanted);
+        }
+        if (onHome) direct.performClick();
+    }
+
+    // --- Back ---------------------------------------------------------------------------------
+
+    /**
+     * Called first thing in Instagram's tab Back handling. With no navigation bar, Search,
+     * a profile opened from it and the rest are only ever reached from Messages, so Back
+     * from any of them goes straight there, over whatever it would have popped or walked
+     * back through. On Messages itself it does nothing and Back is Instagram's own.
+     */
+    public static boolean interceptBack() {
+        try {
+            if (!Config.isNavbarHidden()) return false;
+            View window = sWindow.get();
+            if (window == null || !window.isAttachedToWindow()) return false;
+            Context context = window.getContext();
+            View direct = byId(window, context, "direct_tab");
+            if (direct == null || direct.isSelected()) return false;
+            boolean elsewhere = false;
+            for (String name : new String[] {"search_tab", "profile_tab", "feed_tab", "clips_tab"}) {
+                View tab = byId(window, context, name);
+                if (tab != null && tab.isSelected()) elsewhere = true;
+            }
+            if (!elsewhere) return false;
+            direct.performClick();
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 

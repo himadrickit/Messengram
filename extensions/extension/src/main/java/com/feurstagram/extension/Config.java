@@ -56,6 +56,7 @@ public final class Config {
             prefs.edit()
                     .putBoolean("block_notes", true)
                     .putBoolean("block_instants", true)
+                    .putBoolean("block_stories", false) // only the home tray is gone, Stories stay watchable
                     .putBoolean(DM_ONLY_MIGRATION, true)
                     .apply();
         }

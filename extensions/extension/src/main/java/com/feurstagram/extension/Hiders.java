@@ -92,14 +92,6 @@ public final class Hiders {
                 if (!"fragment_feed".equals(fragmentTag(tabOf(entry)))) shown++;
             }
             int walk = Math.min(depth, shown);
-            // No navigation bar: Search (or a profile opened from it) is only ever reached
-            // from Messages, so Back from it goes there even when the history has no
-            // Messages entry to walk back to. If the entry before it is the hidden Home,
-            // the swipe skipper sends the user on to Messages.
-            if (Config.isNavbarHidden() && walk < 2 && depth >= 2 && !history.isEmpty()) {
-                String top = fragmentTag(tabOf(history.get(history.size() - 1)));
-                if (top != null && !top.contains("direct")) return 2;
-            }
             return walk;
         } catch (Throwable ignored) {
             return depth;

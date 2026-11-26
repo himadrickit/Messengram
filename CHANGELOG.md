@@ -9,6 +9,8 @@
 - Top bar: no profile button; the account switcher moves to the left edge. The search button opens the Search screen directly, and a long press on the Messages search bar does the same. Back from Search returns to Messages.
 - Notes and Instants are blocked through the normal settings: the first launch of this build saves them as blocked, replacing an earlier "shown".
 - New patch *Remove contacts and location permissions* (manifest). The "follow the official account" card is gone.
+- Instagram 458: the Notes tray and the inbox hooks find the list adapter again (its diagnostics string moved to a registry class); no sideways swipe between pages when the navigation bar is hidden.
+- Navigation: Back from Search or a profile goes straight to Messages; Home is never left on screen; the page pager takes no swipes and does not slide (patch "DM-only navigation", which replaces "Hidden Home in Back history"). The Comments, Quoicouview mode and Preserve post caption patches are off by default. No first-run cards and no launch update check.
 - **Profile posts grid** is emptied by default (`block_profile_grid`); header, stories and Message stay.
 - **Removed** the "Limit feed to following" and feed-item filter patches, the
   `limit_following_feed` setting and the feed-item hooks in `Block`.

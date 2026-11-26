@@ -29,7 +29,7 @@ private object CaptionInputFingerprint : Fingerprint(
 val captionDraftPatch = bytecodePatch(
     name = "Preserve post caption",
     description = "Saves caption edits directly to the current post draft before opening music or story options.",
-    default = true,
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
     execute {

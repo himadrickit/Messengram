@@ -112,7 +112,7 @@ val commentsPatch = bytecodePatch(
     name = "Comments",
     description = "Lets the Comments toggle hide comment buttons, counts and lists on posts, " +
         "Reels and stories (after piko's Disable comments).",
-    default = true,
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 
