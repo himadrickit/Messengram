@@ -44,15 +44,25 @@ public final class Config {
         }
     }
 
+    private static final String DM_ONLY_MIGRATION = "migrated_dm_only_v1";
+
     private static SharedPreferences prefs() {
         Context context = getAppContext();
-        return context == null ? null : context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences prefs = context == null ? null : context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (prefs != null && !prefs.contains(DM_ONLY_MIGRATION)) {
+            // First launch of the DM-only build: Notes and Instants are blocked in the real
+            // settings, the way the Blocked surfaces page saves them, whatever an earlier
+            // setup of this app left there (a stored "shown" wins over the default).
+            prefs.edit()
+                    .putBoolean("block_notes", true)
+                    .putBoolean("block_instants", true)
+                    .putBoolean(DM_ONLY_MIGRATION, true)
+                    .apply();
+        }
+        return prefs;
     }
 
     public static boolean getBlocked(String key, boolean defaultValue) {
-        // Notes (the tray) and Instants are removed for good: a "shown" saved by an earlier
-        // setup, which the stored value would win over the default with, no longer counts.
-        if ("block_notes".equals(key) || "block_instants".equals(key)) return true;
         SharedPreferences prefs = prefs();
         return prefs == null ? defaultValue : prefs.getBoolean(key, defaultValue);
     }
