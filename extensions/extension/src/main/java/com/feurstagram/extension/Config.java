@@ -50,6 +50,9 @@ public final class Config {
     }
 
     public static boolean getBlocked(String key, boolean defaultValue) {
+        // Notes (the tray) and Instants are removed for good: a "shown" saved by an earlier
+        // setup, which the stored value would win over the default with, no longer counts.
+        if ("block_notes".equals(key) || "block_instants".equals(key)) return true;
         SharedPreferences prefs = prefs();
         return prefs == null ? defaultValue : prefs.getBoolean(key, defaultValue);
     }
