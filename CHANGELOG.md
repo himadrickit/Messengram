@@ -5,7 +5,9 @@
 - **No navigation bar by default** (`hide_navbar`). Messages is the only page; the profile
   button, account switcher and a search button live in the Messages header (`TopBar`).
   Long-press the profile button for the settings.
-- **Reels and Blend are no longer blocked by default**, and the DM-only preset keeps them.
+- **Reels are no longer blocked by default** (the stream is held back on mobile data); **Blend is always blocked**. Notes and Instants stay hidden.
+- Top bar: no profile button; the account switcher moves to the left edge. The search button opens the Search screen directly, and a long press on the Messages search bar does the same. Back from Search returns to Messages.
+- **Profile posts grid** is emptied by default (`block_profile_grid`); header, stories and Message stay.
 - **Removed** the "Limit feed to following" and feed-item filter patches, the
   `limit_following_feed` setting and the feed-item hooks in `Block`.
 

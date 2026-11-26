@@ -91,7 +91,16 @@ public final class Hiders {
             for (Object entry : history) {
                 if (!"fragment_feed".equals(fragmentTag(tabOf(entry)))) shown++;
             }
-            return Math.min(depth, shown);
+            int walk = Math.min(depth, shown);
+            // No navigation bar: Search (or a profile opened from it) is only ever reached
+            // from Messages, so Back from it goes there even when the history has no
+            // Messages entry to walk back to. If the entry before it is the hidden Home,
+            // the swipe skipper sends the user on to Messages.
+            if (Config.isNavbarHidden() && walk < 2 && depth >= 2 && !history.isEmpty()) {
+                String top = fragmentTag(tabOf(history.get(history.size() - 1)));
+                if (top != null && !top.contains("direct")) return 2;
+            }
+            return walk;
         } catch (Throwable ignored) {
             return depth;
         }
@@ -179,6 +188,13 @@ public final class Hiders {
             @SuppressWarnings("unchecked")
             java.util.List<Object> rows = (java.util.List<Object>) field.get(update);
             if (rows == null) return;
+            if (DebugBridge.isNetworkTraceEnabled()) {
+                // Debug builds: which row types a list update carries, to tell the Notes,
+                // Instants and Stories rows of the inbox's top tray apart.
+                for (Object row : rows) {
+                    android.util.Log.i("Feurstagram", "list row: " + (row == null ? "null" : row.getClass().getName()));
+                }
+            }
             java.util.List<Object> kept = null;
             for (int i = 0; i < rows.size(); i++) {
                 Object row = rows.get(i);

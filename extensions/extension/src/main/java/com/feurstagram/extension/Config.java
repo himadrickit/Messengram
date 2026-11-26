@@ -65,6 +65,7 @@ public final class Config {
         return storedBlocked(key) && !Timer.unlocks(key);
     }
 
+
     private static final java.util.Map<String, String> SURFACE_DEFAULTS = new java.util.HashMap<>();
     static {
         String[][] defaults = {
@@ -80,6 +81,7 @@ public final class Config {
                 {"block_comments", "false"},
                 {"block_notifications", "false"},
                 {"block_threads", "true"},
+                {"block_profile_grid", "true"},
         };
         for (String[] entry : defaults) SURFACE_DEFAULTS.put(entry[0], entry[1]);
     }
@@ -233,6 +235,9 @@ public final class Config {
 
     /** Whether the Threads button in the profile header is hidden. On by default. */
     public static boolean isThreadsButtonBlocked() { return effective("block_threads"); }
+
+    /** Whether the posts and reels grid of profiles is emptied (header, stories and Message stay). */
+    public static boolean isProfileGridBlocked() { return effective("block_profile_grid"); }
 
     /**
      * Whether Instagram's popups (its own toasts: "Couldn't refresh feed",
@@ -389,6 +394,7 @@ public final class Config {
         baseline.put("block_suggested", storedBlocked("block_suggested"));
         baseline.put("block_ads", storedBlocked("block_ads"));
         baseline.put("block_comments", storedBlocked("block_comments"));
+        baseline.put("block_profile_grid", storedBlocked("block_profile_grid"));
         for (String key : NAV_KEYS) {
             baseline.put(key, getBlocked(key, navDefault(key)));
         }
@@ -526,6 +532,7 @@ public final class Config {
                 "block_feed", "block_explore", "block_friends_lane",
                 "block_stories", "block_instants", "block_notes", "block_suggested",
                 "block_ads", "block_comments", "block_notifications", "block_threads",
+                "block_profile_grid",
         }) {
             setBlocked(key, true);
         }

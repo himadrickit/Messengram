@@ -159,6 +159,12 @@ public final class Block {
         }
     }
 
+    /** A profile's posts ({@code /feed/user/<id>/}) and reels ({@code /clips/user/}); its stories are not. */
+    static boolean isProfileGrid(String path) {
+        if (path.matches(".*/feed/user/[^/]+/")) return true;
+        return path.endsWith("/clips/user/");
+    }
+
     /** Only content delivery is filtered; logging, seen, uploads and security are untouched. */
     static boolean hidesResponse(URI uri) {
         if (uri == null || uri.getHost() == null || uri.getPath() == null) return false;
@@ -168,8 +174,12 @@ public final class Block {
         return (Config.isFeedBlocked() && path.contains("/feed/timeline/"))
                 || (Config.isStoriesBlocked() && path.contains("/feed/reels_tray"))
                 || (Config.isExploreBlocked() && path.contains("/discover/topical_explore"))
-                || (Config.isReelsBlocked() && (path.contains("/clips/home/")
-                    || path.contains("/clips/discover") || path.contains("/clips/get_blend_medias/")))
+                // The reels stream is what preloads the next reels: held back on mobile data, so
+                // only the reel you opened (and Blend) loads. Blend is blocked with Reels only.
+                || ((Config.isReelsBlocked() || DataSaver.onMobileData())
+                    && (path.contains("/clips/home/") || path.contains("/clips/discover")))
+                || path.contains("/clips/get_blend_medias/") // Blend: never
+                || (Config.isProfileGridBlocked() && isProfileGrid(path))
                 || (Config.isSuggestedBlocked() && containsAny(path, SUGGESTED))
                 || (Config.isAdsBlocked() && containsAny(path, ADS));
     }

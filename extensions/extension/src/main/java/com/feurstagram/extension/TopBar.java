@@ -3,21 +3,13 @@ package com.feurstagram.extension;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
-import android.graphics.ColorFilter;
-import android.graphics.Outline;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
@@ -33,9 +25,6 @@ import java.lang.ref.WeakReference;
  *
  * <h2>The Messages header</h2>
  * <ul>
- *   <li><b>Profile button</b>, first in the header's start buttons: a round copy of
- *       the Profile tab's avatar. A tap opens your profile (it presses that tab); a
- *       long-press opens the Feurstagram settings, the way the Home tab's did.</li>
  *   <li><b>Account switcher</b>: Instagram's own title with its dropdown, which sits
  *       in the middle of the header, is moved to the left, right after the profile
  *       button. It is moved, not rebuilt, so it still opens the account list.</li>
@@ -119,15 +108,12 @@ public final class TopBar {
                 if (header == null) return; // the Messages header is not built yet
                 ViewGroup start = group(header, context, "action_bar_start_action_buttons");
                 ViewGroup end = group(header, context, "action_bar_end_action_buttons");
-                if (start == null || end == null) return;
-
-                AvatarButton avatar = own(start, AvatarButton.class);
-                if (avatar == null) avatar = addAvatar(start);
-                if (avatar != null) avatar.sync(byId(window, context, "profile_tab"));
+                if (end == null) return;
 
                 if (own(end, SearchButton.class) == null) addSearch(end);
+                placeTitle(header, start, end);
+                armDirectSearchBar(window, context);
 
-                if (avatar != null) placeTitle(header, start, end, avatar);
             } catch (Throwable ignored) {
                 // A header that stays as Instagram drew it is fine; taking Instagram down is not.
             }
@@ -143,7 +129,25 @@ public final class TopBar {
             if (bar == null) continue;
             hideDivider(bar, window);
             if (bar.getVisibility() != View.GONE) bar.setVisibility(View.GONE);
+            ViewGroup.LayoutParams params = bar.getLayoutParams();
+            if (params != null && params.height != 0) {
+                params.height = 0; // no height either, whatever the visibility does
+                bar.setLayoutParams(params);
+            }
+            collapseHolder(bar, window);
         }
+    }
+
+    /** The bar's own container, when nothing else in it is left to show: no empty strip. */
+    private static void collapseHolder(View bar, View window) {
+        if (!(bar.getParent() instanceof ViewGroup)) return;
+        ViewGroup holder = (ViewGroup) bar.getParent();
+        if (holder == window || holder.getParent() == null || holder.getVisibility() == View.GONE) return;
+        if (holder.getId() == android.R.id.content) return;
+        for (int i = 0; i < holder.getChildCount(); i++) {
+            if (holder.getChildAt(i).getVisibility() != View.GONE) return;
+        }
+        holder.setVisibility(View.GONE);
     }
 
     /**
@@ -165,31 +169,57 @@ public final class TopBar {
         }
     }
 
-    // --- The profile button ----------------------------------------------------------
-
-    private static AvatarButton addAvatar(ViewGroup start) {
-        Context context = start.getContext();
-        int slot = Settings.dp(context, 44);
-        AvatarButton button = new AvatarButton(context, Settings.dp(context, 6));
-        button.setOnClickListener(v -> openTab(v, "profile_tab"));
-        button.setOnLongClickListener(v -> {
-            Context activity = Settings.getActivityContext(v);
-            if (activity == null) return false;
-            Settings.show(activity);
-            return true;
-        });
-        start.addView(button, 0, new ViewGroup.LayoutParams(slot, slot));
-        // The title is moved to sit under this, over whatever it covers: keep taps on the button.
-        if (start.getTranslationZ() == 0f) start.setTranslationZ(Settings.dp(context, 2));
-        return button;
-    }
+    // --- Opening the Search page ------------------------------------------------------
 
     private static void openTab(View from, String name) {
         View tab = byId(from.getRootView(), from.getContext(), name);
         if (tab == null) return;
         request(name);
         tab.performClick();
+        if ("search_tab".equals(name)) openSearchBox(from);
     }
+
+    /**
+     * The Search tab opens on the Explore page; what is wanted is the search itself.
+     * Once the page is up, its search box is pressed, which opens the full search
+     * screen (people, recent searches) over the explore grid.
+     */
+    private static void openSearchBox(View from) {
+        final View window = from.getRootView();
+        final Context context = from.getContext();
+        final long deadline = SystemClock.uptimeMillis() + 2500L;
+        window.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    for (String name : new String[] {"action_bar_search_edit_text", "bottom_bar_search_edit_text"}) {
+                        View box = byId(window, context, name);
+                        if (box != null && box.isShown() && box.getWidth() > 0) {
+                            box.performClick();
+                            box.requestFocus();
+                            return;
+                        }
+                    }
+                    if (SystemClock.uptimeMillis() < deadline) window.postDelayed(this, 120L);
+                } catch (Throwable ignored) {
+                    // the Explore page stays as it is
+                }
+            }
+        }, 200L);
+    }
+
+    /** A long press on the Messages search bar opens the Search page, the one the header's button opens. */
+    private static void armDirectSearchBar(View window, Context context) {
+        View bar = byId(window, context, "direct_search_bar_container");
+        if (bar == null || sArmedBar.get() == bar) return;
+        sArmedBar = new WeakReference<>(bar);
+        bar.setOnLongClickListener(v -> {
+            openTab(v, "search_tab");
+            return true;
+        });
+    }
+
+    private static WeakReference<View> sArmedBar = new WeakReference<>(null);
 
     // --- The search button -----------------------------------------------------------
 
@@ -222,9 +252,9 @@ public final class TopBar {
      * whatever the header does inside. The shift is re-measured on every pass, so
      * a longer name, or a rebuilt header, is corrected on the next one.
      */
-    private static void placeTitle(View header, ViewGroup start, ViewGroup end, View avatar) {
+    private static void placeTitle(View header, ViewGroup start, ViewGroup end) {
         if (header.getLayoutDirection() != View.LAYOUT_DIRECTION_LTR) return;
-        if (avatar.getWidth() == 0) return; // not laid out yet
+        if (header.getWidth() == 0) return; // not laid out yet
         Context context = header.getContext();
 
         View title = titleOf(header, context, start, end);
@@ -239,9 +269,9 @@ public final class TopBar {
 
         int[] a = new int[2];
         int[] t = new int[2];
-        avatar.getLocationInWindow(a);
+        header.getLocationInWindow(a);
         title.getLocationInWindow(t);
-        int target = a[0] + avatar.getWidth() + Settings.dp(context, 2);
+        int target = a[0] + Settings.dp(context, 16);
         int shift = target - t[0];
         if (Math.abs(shift) > 1) block.setTranslationX(block.getTranslationX() + shift);
     }
@@ -302,91 +332,7 @@ public final class TopBar {
         return null;
     }
 
-    private static ImageView firstImage(View view) {
-        if (view instanceof ImageView && ((ImageView) view).getDrawable() != null) return (ImageView) view;
-        if (!(view instanceof ViewGroup)) return null;
-        ViewGroup group = (ViewGroup) view;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            ImageView found = firstImage(group.getChildAt(i));
-            if (found != null) return found;
-        }
-        return null;
-    }
-
     // --- The views ------------------------------------------------------------------------
-
-    /**
-     * A round copy of the Profile tab's avatar. The tab is not touched: its drawable is
-     * copied, and copied again whenever Instagram swaps it (an account switch, a new
-     * photo). Until there is one, a plain grey disc holds the place.
-     */
-    static final class AvatarButton extends ImageView {
-        private final int inset;
-        private WeakReference<Drawable> source = new WeakReference<>(null);
-
-        AvatarButton(Context context, int inset) {
-            super(context);
-            this.inset = inset;
-            setScaleType(ScaleType.CENTER_CROP);
-            setPadding(inset, inset, inset, inset);
-            setClickable(true);
-            setFocusable(true);
-            setContentDescription("Profile");
-            setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), null, null));
-            setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, Outline outline) {
-                    outline.setOval(AvatarButton.this.inset, AvatarButton.this.inset,
-                            view.getWidth() - AvatarButton.this.inset,
-                            view.getHeight() - AvatarButton.this.inset);
-                }
-            });
-            setClipToOutline(true);
-            setImageDrawable(new Disc());
-        }
-
-        void sync(View profileTab) {
-            if (profileTab == null) return;
-            ImageView image = firstImage(profileTab);
-            Drawable current = image == null ? null : image.getDrawable();
-            if (current == null || current == source.get()) return;
-            Drawable copy = copyOf(current);
-            if (copy == null) return;
-            source = new WeakReference<>(current);
-            setImageDrawable(copy);
-        }
-
-        private Drawable copyOf(Drawable drawable) {
-            try {
-                if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
-                    return new BitmapDrawable(getResources(), ((BitmapDrawable) drawable).getBitmap());
-                }
-                Drawable.ConstantState state = drawable.getConstantState();
-                return state == null ? null : state.newDrawable(getResources()).mutate();
-            } catch (Throwable ignored) {
-                return null;
-            }
-        }
-    }
-
-    /** The placeholder avatar. */
-    private static final class Disc extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        Disc() {
-            paint.setColor(0x66808080);
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), Math.min(b.width(), b.height()) / 2f, paint);
-        }
-
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-    }
 
     /** A magnifying glass in the header's own colour, on Instagram's 24-unit grid with a 2-unit stroke. */
     static final class SearchButton extends View {

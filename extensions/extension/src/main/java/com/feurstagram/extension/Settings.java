@@ -664,7 +664,7 @@ public final class Settings {
             "block_feed", "block_explore", "block_reels", "block_friends_lane", "block_stories",
             "block_instants", "block_notes", "block_suggested", "block_ads", "block_comments",
             "block_notifications",
-            "block_threads",
+            "block_threads", "block_profile_grid",
     };
 
     private static void buildOverview(Context context, LinearLayout column, Pages pages) {
@@ -745,6 +745,7 @@ public final class Settings {
             case "block_comments": return "Comments";
             case "block_notifications": return "Notifications button";
             case "block_threads": return "Threads button";
+            case "block_profile_grid": return "Profile posts grid";
             default: return key;
         }
     }

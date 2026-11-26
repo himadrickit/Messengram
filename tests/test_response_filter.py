@@ -116,7 +116,8 @@ class ResponseFilterTests(unittest.TestCase):
         (cls.build / "Config.java").write_text("package com.feurstagram.extension; class Config { static boolean block=true;"
             + "static boolean getBlocked(String key, boolean value) { return value; }"
             + "".join(f"static boolean is{x}Blocked() {{ return block; }}" for x in
-                      ("Feed", "Stories", "Explore", "Reels", "Suggested", "Ads", "Telemetry", "Comments")) + "}")
+                      ("Feed", "Stories", "Explore", "Reels", "Suggested", "Ads", "Telemetry", "Comments", "ProfileGrid")) + "}")
+        (cls.build / "DataSaver.java").write_text("package com.feurstagram.extension; class DataSaver { static boolean onMobileData() { return false; } }")
         (cls.build / "DebugBridge.java").write_text("package com.feurstagram.extension; class DebugBridge {"
             "static boolean isNetworkTraceEnabled() { return false; }"
             "static void recordResponse(String p,int s,long r,long d,int n) { }"
