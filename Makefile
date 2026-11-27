@@ -7,24 +7,29 @@
 #   make reset     fix "Timeout waiting to lock journal cache" (stops build
 #                  containers, clears the stale lock; keeps downloaded deps)
 #   make nuke      reset + delete the Gradle volume (next build re-downloads)
+#   make libs      list the biggest native libraries in the merged APK (names differ per version)
+#   make big       list the biggest entries of any kind in the merged APK
 #   make image     (re)build the docker image
 #   make check     sanity-check that the sources are the DM-only ones
 
 BUNDLE ?= Instagram.apkm
-FLAGS  ?= --clone --shrink --continue-on-error
+FLAGS  ?= --clone --shrink
 IMAGE  ?= feurstagram-build
 VOLUME ?= feur-gradle
 LOG    ?= build.log
 # Optional native libraries to drop from the APK (comma separated), e.g.
 #   make build DROP_LIBS=librtc.so,libtorchmerged.so,libpytorchjnimerged.so
 DROP_LIBS ?=
+# Optional decorative resources to strip, by name (comma separated), e.g.
+#   make release STRIP_RES=raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
+STRIP_RES ?=
 
 DOCKER_RUN = docker run --rm --platform linux/amd64 \
-	--env-file .env -e FEURSTAGRAM_DROP_LIBS=$(DROP_LIBS) \
+	--env-file .env -e FEURSTAGRAM_DROP_LIBS=$(DROP_LIBS) -e FEURSTAGRAM_STRIP_RES=$(STRIP_RES) \
 	-v "$(CURDIR):/work" -v $(VOLUME):/root/.gradle \
 	$(IMAGE)
 
-.PHONY: help build release status clean distclean reset nuke image check
+.PHONY: help build release status clean distclean reset nuke image check libs big
 
 help:
 	@sed -n '2,12p' Makefile | sed 's/^# \{0,1\}//'
@@ -77,3 +82,11 @@ check:
 	          patches/src/main/kotlin/com/feurstagram/patches/network/LimitFeedToFollowingPatch.kt; do \
 	  if [ -e $$f ]; then echo "STALE FILE, delete it: $$f"; fi; done
 	@test -f $(BUNDLE) && echo "ok  $(BUNDLE)" || echo "missing $(BUNDLE)"
+
+libs:
+	@test -f build/merged/Instagram.apk || { echo "no build/merged/Instagram.apk yet: run make build once"; exit 1; }
+	@unzip -lv build/merged/Instagram.apk | awk '$$NF ~ /^lib\// {printf "%7.1f MB  %s\n", $$3/1e6, $$NF}' | sort -rn | head -25
+
+big:
+	@test -f build/merged/Instagram.apk || { echo "no build/merged/Instagram.apk yet: run make build once"; exit 1; }
+	@unzip -lv build/merged/Instagram.apk | awk 'NR>3 {printf "%7.1f MB  %s\n", $$3/1e6, $$NF}' | sort -rn | head -25

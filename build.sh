@@ -222,10 +222,56 @@ if [ "$SHRINK" -eq 1 ]; then
     # be tried one library at a time (FEURSTAGRAM_DROP_LIBS=librtc.so,libtorchmerged.so).
     if [ -n "${FEURSTAGRAM_DROP_LIBS:-}" ]; then
         IFS=',' read -ra EXTRA_LIBS <<< "$FEURSTAGRAM_DROP_LIBS"
-        EXTRA_PATTERNS=()
-        for lib in "${EXTRA_LIBS[@]}"; do EXTRA_PATTERNS+=("lib/*/$lib"); done
-        zip -q -d "$OUT" "${EXTRA_PATTERNS[@]}" || [ $? -eq 12 ]
-        IFS=','; echo "    dropped native libs: ${EXTRA_LIBS[*]}"; unset IFS
+        EXTRA_PATTERNS=(); EXTRA_FOUND=(); EXTRA_MISSING=()
+        for lib in "${EXTRA_LIBS[@]}"; do
+            if unzip -l "$OUT" | grep -qE "lib/[^/]+/$lib\$"; then
+                EXTRA_PATTERNS+=("lib/*/$lib"); EXTRA_FOUND+=("$lib")
+            else
+                EXTRA_MISSING+=("$lib")
+            fi
+        done
+        if [ "${#EXTRA_PATTERNS[@]}" -gt 0 ]; then
+            zip -q -d "$OUT" "${EXTRA_PATTERNS[@]}"
+            IFS=','; echo "    dropped native libs: ${EXTRA_FOUND[*]}"; unset IFS
+        fi
+        if [ "${#EXTRA_MISSING[@]}" -gt 0 ]; then
+            IFS=','; echo "    !! NOT in this APK, nothing dropped for: ${EXTRA_MISSING[*]}"; unset IFS
+            echo "    biggest libraries in this APK (compressed bytes, name):"
+            unzip -lv "$OUT" | awk '$NF ~ /^lib\// {print $3, $NF}' | sort -rn | head -12 | sed 's/^/        /'
+        fi
+    fi
+
+    # Optional: named resources removed from the APK (FEURSTAGRAM_STRIP_RES, comma
+    # separated, as "type/name", e.g. raw/clips_watermark). Paths inside res/ are
+    # obfuscated and differ between Instagram versions, so they are looked up by
+    # name with aapt2. A resource is only read when something shows it: stripping
+    # decorative ones (a seasonal animation, a watermark) is safe until that exact
+    # thing is shown, which then fails. Opt-in, and meant to be tried a few at a time.
+    if [ -n "${FEURSTAGRAM_STRIP_RES:-}" ]; then
+        AAPT2="$(ls -d "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)"
+        if [ -z "$AAPT2" ]; then
+            echo "    !! aapt2 not found, no resources stripped"
+        else
+            RESMAP="$(mktemp)"
+            "$AAPT2" dump resources "$OUT" 2>/dev/null | awk '
+                $1 == "resource" { name = $3 }
+                /\(file\)/ { for (i = 1; i <= NF; i++) if ($i == "(file)") print name, $(i + 1) }
+            ' > "$RESMAP" 2>/dev/null || : > "$RESMAP"
+            IFS=',' read -ra STRIP_NAMES <<< "$FEURSTAGRAM_STRIP_RES"
+            STRIP_PATHS=(); STRIP_OK=(); STRIP_MISSING=()
+            for rname in "${STRIP_NAMES[@]}"; do
+                rpath="$(awk -v n="$rname" '$1 == n { print $2; exit }' "$RESMAP")"
+                if [ -n "$rpath" ]; then STRIP_PATHS+=("$rpath"); STRIP_OK+=("$rname"); else STRIP_MISSING+=("$rname"); fi
+            done
+            if [ "${#STRIP_PATHS[@]}" -gt 0 ]; then
+                zip -q -d "$OUT" "${STRIP_PATHS[@]}"
+                IFS=','; echo "    stripped resources: ${STRIP_OK[*]}"; unset IFS
+            fi
+            rm -f "$RESMAP"
+            if [ "${#STRIP_MISSING[@]}" -gt 0 ]; then
+                IFS=','; echo "    !! not found as file resources, nothing stripped for: ${STRIP_MISSING[*]}"; unset IFS
+            fi
+        fi
     fi
 
     # Resource densities: best-effort, since it needs aapt2 from the SDK
