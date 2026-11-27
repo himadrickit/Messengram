@@ -13,6 +13,7 @@
 - Navigation: Back from Search or a profile goes straight to Messages; Home is never left on screen; the page pager takes no swipes and does not slide (patch "DM-only navigation", which replaces "Hidden Home in Back history"). The Comments, Quoicouview mode and Preserve post caption patches are off by default. No first-run cards and no launch update check.
 - Patches dropped: Ghost mode, Grayscale, Suggested accounts in the story tray, Comments, Preserve post caption, Quoicouview mode and its assets. "Settings entry point" is now "DM-only UI hook": it still merges the extension and installs the hiders, but no longer opens settings, checks for updates or shows the timer. The helpers shared by the remaining patches moved to `shared/PatchHelpers.kt`.
 - Build: `FEURSTAGRAM_DROP_LIBS` / `make build DROP_LIBS=...` drops named native libraries (opt-in).
+- Back (no navigation bar): a profile or post opened from Search pops normally, back to the search page; only the search page itself, or a tab left at its root, goes to Messages. The search page has no back arrow of its own.
 - **Profile posts grid** is emptied by default (`block_profile_grid`); header, stories and Message stay.
 - **Removed** the "Limit feed to following" and feed-item filter patches, the
   `limit_following_feed` setting and the feed-item hooks in `Block`.

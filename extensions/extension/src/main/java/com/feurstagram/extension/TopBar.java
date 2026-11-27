@@ -109,6 +109,7 @@ public final class TopBar {
                 hideBar(window, context);
                 lockPager(window, context);
                 keepHomeAway(window, context);
+                watchSearch(window, context);
 
                 View header = byId(window, context, "direct_inbox_action_bar");
                 if (header == null) return; // the Messages header is not built yet
@@ -191,30 +192,114 @@ public final class TopBar {
     // --- Back ---------------------------------------------------------------------------------
 
     /**
-     * Called first thing in Instagram's tab Back handling. With no navigation bar, Search,
-     * a profile opened from it and the rest are only ever reached from Messages, so Back
-     * from any of them goes straight there, over whatever it would have popped or walked
-     * back through. On Messages itself it does nothing and Back is Instagram's own.
+     * Called by the Back handler once the tab has nothing left to pop of its own (so a
+     * profile or a post opened in it has already gone). With no navigation bar a tab other
+     * than Messages is only ever entered from Messages, so Back leaves it for Messages
+     * instead of walking the history. On Messages it does nothing.
      */
-    public static boolean interceptBack() {
+    public static boolean redirectBack() {
         try {
             if (!Config.isNavbarHidden()) return false;
             View window = sWindow.get();
             if (window == null || !window.isAttachedToWindow()) return false;
-            Context context = window.getContext();
-            View direct = byId(window, context, "direct_tab");
-            if (direct == null || direct.isSelected()) return false;
-            boolean elsewhere = false;
-            for (String name : new String[] {"search_tab", "profile_tab", "feed_tab", "clips_tab"}) {
-                View tab = byId(window, context, name);
-                if (tab != null && tab.isSelected()) elsewhere = true;
-            }
-            if (!elsewhere) return false;
-            direct.performClick();
-            return true;
+            return goToMessages(window, window.getContext());
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** Presses Messages when another tab is the selected one. */
+    private static boolean goToMessages(View window, Context context) {
+        View direct = byId(window, context, "direct_tab");
+        if (direct == null || direct.isSelected()) return false;
+        boolean elsewhere = false;
+        for (String name : new String[] {"search_tab", "profile_tab", "feed_tab", "clips_tab"}) {
+            View tab = byId(window, context, name);
+            if (tab != null && tab.isSelected()) elsewhere = true;
+        }
+        if (!elsewhere) return false;
+        direct.performClick();
+        return true;
+    }
+
+    // --- The search page ----------------------------------------------------------------------
+
+    private static boolean sSearchPageSeen;
+
+    /**
+     * The Search tab opens on Explore and the search page is opened over it. Closing the
+     * search page lands on Explore, which is never wanted: Messages is pressed. Told apart
+     * from a profile or post opened from the search page by the search box itself: it is
+     * focused while the search page is up, and it is the topmost view at its place only on
+     * Explore. The search page's own back arrow is hidden: Back does the job.
+     */
+    private static void watchSearch(View window, Context context) {
+        View search = byId(window, context, "search_tab");
+        View direct = byId(window, context, "direct_tab");
+        if (search == null || !search.isSelected()) {
+            sSearchPageSeen = false;
+            return;
+        }
+        View box = null;
+        for (String name : new String[] {"action_bar_search_edit_text", "bottom_bar_search_edit_text"}) {
+            View candidate = byId(window, context, name);
+            if (candidate != null && candidate.isShown() && candidate.getWidth() > 0) {
+                box = candidate;
+                break;
+            }
+        }
+        if (box == null) return;
+        if (box.isFocused()) {
+            sSearchPageSeen = true;
+            hideBackArrow(box, context);
+            return;
+        }
+        if (sSearchPageSeen && direct != null && isTopmost(window, box)) {
+            sSearchPageSeen = false;
+            direct.performClick();
+        }
+    }
+
+    private static void hideBackArrow(View box, Context context) {
+        int id = Hiders.resolveId(context, "action_bar_button_back");
+        if (id == 0) return;
+        View parent = box;
+        for (int i = 0; i < 8 && parent.getParent() instanceof View; i++) {
+            parent = (View) parent.getParent();
+            View back = parent.findViewById(id);
+            if (back != null) {
+                if (back.getVisibility() != View.GONE) back.setVisibility(View.GONE);
+                return;
+            }
+        }
+    }
+
+    /** Whether nothing drawn later covers the centre of this view: the topmost view there is it or inside it. */
+    private static boolean isTopmost(View window, View view) {
+        int[] at = new int[2];
+        view.getLocationOnScreen(at);
+        int x = at[0] + view.getWidth() / 2;
+        int y = at[1] + view.getHeight() / 2;
+        View top = topmostAt(window, x, y);
+        for (View v = top; v != null; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
+            if (v == view) return true;
+        }
+        return false;
+    }
+
+    private static View topmostAt(View root, int x, int y) {
+        if (root.getVisibility() != View.VISIBLE) return null;
+        int[] at = new int[2];
+        root.getLocationOnScreen(at);
+        if (x < at[0] || y < at[1] || x >= at[0] + root.getWidth() || y >= at[1] + root.getHeight()) return null;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                View hit = topmostAt(group.getChildAt(i), x, y);
+                if (hit != null) return hit;
+            }
+        }
+        return root;
     }
 
     // --- The bar -------------------------------------------------------------------

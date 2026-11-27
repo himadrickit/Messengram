@@ -68,24 +68,19 @@ val backHistoryPatch = bytecodePatch(
             val result = instructions[depth.location.index + 1]
             if (result.opcode != Opcode.MOVE_RESULT) throw PatchException("Tab history depth not kept")
             val register = (result as OneRegisterInstruction).registerA
-            addInstructions(
+            // A negative answer means "Back is handled": the hook sent the user to Messages,
+            // from a tab that had nothing left to pop, so the history is not walked and the
+            // app is not left. (Screens nested in the tab, a profile or a post, popped before
+            // this point and never get here.)
+            addInstructionsWithLabels(
                 result.location.index + 1,
                 """
                     invoke-static { v$history, v$register }, $HIDERS->backHistoryDepth(Ljava/util/List;I)I
                     move-result v$register
-                """,
-            )
-            // Without a navigation bar Back from Search or a profile goes to Messages,
-            // before the tab pops anything or walks the history (v0 is a local: the
-            // method has 12 registers and one parameter).
-            addInstructionsWithLabels(
-                0,
-                """
-                    invoke-static { }, $TOP_BAR->interceptBack()Z
-                    move-result v0
-                    if-eqz v0, :keep
-                    return v0
-                    :keep
+                    if-gez v$register, :feur_walk
+                    const/4 v$register, 0x1
+                    return v$register
+                    :feur_walk
                     nop
                 """,
             )

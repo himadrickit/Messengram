@@ -19,10 +19,10 @@ VOLUME ?= feur-gradle
 LOG    ?= build.log
 # Optional native libraries to drop from the APK (comma separated), e.g.
 #   make build DROP_LIBS=librtc.so,libtorchmerged.so,libpytorchjnimerged.so
-DROP_LIBS ?=
+DROP_LIBS ?= 
 # Optional decorative resources to strip, by name (comma separated), e.g.
 #   make release STRIP_RES=raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
-STRIP_RES ?=
+STRIP_RES ?= raw/special_moments_h2_2026_halloween_halloween_ghosts_blackbg,raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
 
 DOCKER_RUN = docker run --rm --platform linux/amd64 \
 	--env-file .env -e FEURSTAGRAM_DROP_LIBS=$(DROP_LIBS) -e FEURSTAGRAM_STRIP_RES=$(STRIP_RES) \

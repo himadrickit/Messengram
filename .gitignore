@@ -29,5 +29,7 @@ local.properties
 # Python test caches
 __pycache__/
 *.py[cod]
+
+# Local secrets
+.env
 /build.log
-/.env

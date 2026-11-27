@@ -85,6 +85,8 @@ public final class Hiders {
      * presents stories opened from Messages.
      */
     public static int backHistoryDepth(java.util.List<?> history, int depth) {
+        // No navigation bar: a tab left at its root (Search, Profile) goes back to Messages.
+        if (TopBar.redirectBack()) return -1;
         try {
             if (history == null || Config.isHomeTabShown()) return depth;
             int shown = 0;
