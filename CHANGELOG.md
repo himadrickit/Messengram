@@ -22,6 +22,7 @@
 - Network (from the PCAPdroid capture): requests to test-gateway.instagram.com and graph.facebook.com (and its b-graph and graph-www variants) are cancelled; Meta AI and generative-AI endpoints (gen_ai, genai, meta_ai, aistudio) are cancelled; in basic mode (Android Data Saver) media on fbcdn.net is not fetched. /api/chat/themes is no longer blocked (it may carry the theme a chat already has).
 - Background: with notifications off the app is stopped five seconds after it leaves the screen, and every background request is cancelled, push registration included.
 - New patch "No theme picker": the theme and font picker deep links and the custom background cropper close as soon as they open.
+- Background guard: uploads (rupload, upload_* and Direct broadcast requests) are never cancelled and keep the app alive for 90 s per request; the app is also treated as in use while another app's screen (photo picker, camera, share sheet) is on top of it in its own task, so it is not stopped while you pick a photo.
 - **Profile posts grid** is emptied by default (`block_profile_grid`); header, stories and Message stay.
 - **Removed** the "Limit feed to following" and feed-item filter patches, the
   `limit_following_feed` setting and the feed-item hooks in `Block`.

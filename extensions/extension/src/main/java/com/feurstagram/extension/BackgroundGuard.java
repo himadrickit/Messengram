@@ -5,6 +5,7 @@ import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.job.JobScheduler;
+import android.content.ComponentName;
 import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
@@ -46,11 +47,15 @@ public final class BackgroundGuard {
     private static final long CHECK_MS = 3L * 1000L;
     /** After a push, the Direct requests it needs are let through for this long. */
     private static final long PUSH_WINDOW_MS = 30L * 1000L;
+    /** Each upload request keeps the app alive for this long, so a photo or video is never cut off. */
+    private static final long UPLOAD_GRACE_MS = 90L * 1000L;
     private static final String TAG = "Messengram";
 
     private static volatile Application sApp;
     private static volatile long sLastActive = SystemClock.elapsedRealtime();
     private static volatile long sPushAt = -PUSH_WINDOW_MS;
+    /** An upload (a photo being sent) is under way: the app is kept alive and its requests let through. */
+    private static volatile long sUploadAt = -UPLOAD_GRACE_MS;
     private static boolean sForeground = true;
     private static long sForegroundAt = -5000L;
 
@@ -83,7 +88,7 @@ public final class BackgroundGuard {
 
     private static boolean tick() {
         long now = SystemClock.elapsedRealtime();
-        if (isForeground()) {
+        if (isActive() || now - sUploadAt < UPLOAD_GRACE_MS) {
             sLastActive = now;
             return false;
         }
@@ -121,6 +126,33 @@ public final class BackgroundGuard {
         }
     }
 
+    /**
+     * The app is in use: it is on screen, or another app's screen sits on top of it inside its own
+     * task, which is what the photo picker, the camera, the share sheet and a browser tab do when
+     * the app opens them. Leaving for the home screen or another task is not that: the top
+     * activity of the task is the app's own then.
+     */
+    private static boolean isActive() {
+        return isForeground() || foreignOnTop();
+    }
+
+    private static boolean foreignOnTop() {
+        if (Build.VERSION.SDK_INT < 29) return false;
+        try {
+            ActivityManager manager = (ActivityManager) sApp.getSystemService(Context.ACTIVITY_SERVICE);
+            List<ActivityManager.AppTask> tasks = manager == null ? null : manager.getAppTasks();
+            if (tasks == null) return false;
+            for (ActivityManager.AppTask task : tasks) {
+                ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                ComponentName top = info == null ? null : info.topActivity;
+                if (top != null && !sApp.getPackageName().equals(top.getPackageName())) return true;
+            }
+        } catch (Throwable ignored) {
+            // unknown: not treated as in use
+        }
+        return false;
+    }
+
     /** Whether any process of the app has the screen: its top activity or one visible behind another. */
     private static synchronized boolean isForeground() {
         long now = SystemClock.elapsedRealtime();
@@ -151,13 +183,24 @@ public final class BackgroundGuard {
 
     /** Called from the network layer for each request: whether it is cancelled because nothing is on screen. */
     static boolean blocksRequest(String path) {
-        if (sApp == null || path == null || isForeground()) return false;
+        if (sApp == null || path == null) return false;
+        // Uploads (a photo or video being sent, and the request that sends it) are never held
+        // back or cut off: they keep the app alive while they run.
+        if (isUpload(path)) {
+            sUploadAt = SystemClock.elapsedRealtime();
+            return false;
+        }
+        if (isActive()) return false;
         // No notifications, no reason to reach the internet in the background at all.
         if (!notificationsEnabled()) return true;
         // The registration of the push token, and sending a text, are not fetching.
         if (path.contains("/push/") || path.contains("/direct_v2/threads/broadcast/text/")) return false;
         boolean afterPush = SystemClock.elapsedRealtime() - sPushAt < PUSH_WINDOW_MS;
         return !(afterPush && path.contains("/direct_v2/"));
+    }
+
+    private static boolean isUpload(String path) {
+        return path.contains("/rupload") || path.contains("/upload_") || path.contains("/direct_v2/threads/broadcast/");
     }
 
     // --- Direct messages only ----------------------------------------------------------------------
