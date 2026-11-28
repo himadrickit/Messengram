@@ -51,7 +51,7 @@ status:
 # Outputs and Gradle build folders. The merged Instagram APK in build/merged is
 # kept (merging takes a while); distclean removes that too.
 clean:
-	rm -f feurstagram.apk $(LOG)
+	rm -f messengram.apk $(LOG)
 	rm -rf patches/build extensions/extension/build build/patch-report.json
 
 distclean: clean
