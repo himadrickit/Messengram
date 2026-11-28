@@ -14,6 +14,14 @@
 - Patches dropped: Ghost mode, Grayscale, Suggested accounts in the story tray, Comments, Preserve post caption, Quoicouview mode and its assets. "Settings entry point" is now "DM-only UI hook": it still merges the extension and installs the hiders, but no longer opens settings, checks for updates or shows the timer. The helpers shared by the remaining patches moved to `shared/PatchHelpers.kt`.
 - Build: `FEURSTAGRAM_DROP_LIBS` / `make build DROP_LIBS=...` drops named native libraries (opt-in).
 - Back (no navigation bar): a profile or post opened from Search pops normally, back to the search page; only the search page itself, or a tab left at its root, goes to Messages. The search page has no back arrow of its own.
+- Messengram: the app is named Messengram and has a new icon (Instagram gradient, outlined Messenger logo; patch "Messengram icon").
+- Chat theming: the theme catalogue and customised-theme preview requests are cancelled.
+- Background: new patch "DM-only background". Every process of the app stops itself after three minutes off screen (twenty seconds with notifications off), the app's jobs are cancelled, background requests are cancelled except push registration, sending a text and (for 30 s after a push) Direct requests, and notifications on non-Direct channels are not shown.
+- Permissions: calls, Bluetooth, screen sharing, boot and the other unneeded permissions are removed ("Remove unneeded permissions").
+- The search page keeps its back arrow, and Back from it goes to Explore.
+- Network (from the PCAPdroid capture): requests to test-gateway.instagram.com and graph.facebook.com (and its b-graph and graph-www variants) are cancelled; Meta AI and generative-AI endpoints (gen_ai, genai, meta_ai, aistudio) are cancelled; in basic mode (Android Data Saver) media on fbcdn.net is not fetched. /api/chat/themes is no longer blocked (it may carry the theme a chat already has).
+- Background: with notifications off the app is stopped five seconds after it leaves the screen, and every background request is cancelled, push registration included.
+- New patch "No theme picker": the theme and font picker deep links and the custom background cropper close as soon as they open.
 - **Profile posts grid** is emptied by default (`block_profile_grid`); header, stories and Message stay.
 - **Removed** the "Limit feed to following" and feed-item filter patches, the
   `limit_following_feed` setting and the feed-item hooks in `Block`.

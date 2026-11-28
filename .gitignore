@@ -32,4 +32,3 @@ __pycache__/
 
 # Local secrets
 .env
-/build.log

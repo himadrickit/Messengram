@@ -74,6 +74,54 @@ public final class Block {
             "/fbevents.js",
     };
 
+    /**
+     * Chat themes: the catalogue the picker shows and the preview of a customised theme.
+     * Cancelled for good, so no theme data is fetched; the theme a thread already has comes
+     * with the thread itself and is not touched here.
+     */
+    private static final String[] CHAT_THEMES = {
+            "/direct_v2/selectable_themes/",
+            "/direct_v2/threads/customized_theme_preview/",
+    };
+
+    /**
+     * Hosts that are only analytics, ads or test endpoints. The capture of a closed app showed
+     * test-gateway.instagram.com and graph.facebook.com being reached; nothing a Direct-messages
+     * app needs lives on them.
+     */
+    private static final String[] TRACKER_HOSTS = {
+            "test-gateway.instagram.com",
+            "graph.facebook.com",
+            "b-graph.facebook.com",
+            "graph-www.facebook.com",
+    };
+
+    static boolean isTracker(String host) {
+        if (host == null) return false;
+        for (String blocked : TRACKER_HOSTS) {
+            if (host.equals(blocked)) return true;
+        }
+        return false;
+    }
+
+    /** Meta AI and the generative-AI surfaces: the bot threads, summaries, studio and side chat. */
+    private static final String[] META_AI = {
+            "/gen_ai", "/genai", "meta_ai", "metaai", "/aistudio", "/ai_studio", "genaisummary",
+    };
+
+    static boolean isMetaAi(String path) {
+        return path != null && containsAny(path.toLowerCase(java.util.Locale.ROOT), META_AI);
+    }
+
+    /** Photos and videos: only in basic mode (Data Saver) are they not fetched. */
+    static boolean isMedia(String host) {
+        return host != null && host.endsWith(".fbcdn.net") && DataSaver.isBasicMode();
+    }
+
+    static boolean isChatTheme(String path) {
+        return path != null && containsAny(path, CHAT_THEMES);
+    }
+
     static boolean isTelemetry(String path) {
         return path != null && containsAny(path, TELEMETRY);
     }
@@ -91,9 +139,19 @@ public final class Block {
         // Story views belong to ghost mode, never to the telemetry switch.
         boolean storySeen = !telemetry && Ghost.isStorySeen(uri) && Ghost.hideStoryViews();
         boolean comments = Comments.isCommentList(path) && Config.isCommentsBlocked();
+        boolean theme = isChatTheme(path);
+        boolean tracker = isTracker(uri.getHost());
+        boolean metaAi = isMetaAi(path);
+        boolean media = isMedia(uri.getHost());
+        boolean background = BackgroundGuard.blocksRequest(path);
         if (DebugBridge.isNetworkTraceEnabled()) {
-            Log.i("FeurNet", (telemetry || storySeen || comments ? "cancel " : "request ") + uri.getHost() + " " + path);
+            Log.i("FeurNet", (telemetry || storySeen || comments || theme || tracker || metaAi || media || background ? "cancel " : "request ") + uri.getHost() + " " + path);
         }
+        if (theme) throw new IOException("Chat themes blocked by Messengram");
+        if (tracker) throw new IOException("Tracker host blocked by Messengram");
+        if (metaAi) throw new IOException("Meta AI blocked by Messengram");
+        if (media) throw new IOException("Media blocked in basic mode by Messengram");
+        if (background) throw new IOException("Background fetch blocked by Messengram");
         if (comments) throw new IOException("Comments blocked by Feurstagram");
         if (telemetry) throw new IOException("Telemetry blocked by Feurstagram");
         if (storySeen) throw new IOException("Story view hidden by Feurstagram");

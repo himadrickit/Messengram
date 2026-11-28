@@ -20,6 +20,26 @@ final class DataSaver {
 
     private DataSaver() {}
 
+    private static boolean sBasic;
+    private static long sBasicAt = -CACHE_MS;
+
+    /** Basic mode: Android's Data Saver is on. Media is not fetched then. */
+    static synchronized boolean isBasicMode() {
+        long now = SystemClock.uptimeMillis();
+        if (now - sBasicAt < CACHE_MS) return sBasic;
+        sBasicAt = now;
+        try {
+            Context context = Config.getAppContext();
+            ConnectivityManager manager = context == null ? null
+                    : (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            sBasic = manager != null
+                    && manager.getRestrictBackgroundStatus() == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED;
+        } catch (Throwable t) {
+            sBasic = false;
+        }
+        return sBasic;
+    }
+
     static synchronized boolean onMobileData() {
         long now = SystemClock.uptimeMillis();
         if (now - sAt < CACHE_MS) return sMobile;
