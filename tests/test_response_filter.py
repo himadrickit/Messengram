@@ -121,6 +121,7 @@ class ResponseFilterTests(unittest.TestCase):
         (cls.build / "DataSaver.java").write_text("package com.feurstagram.extension; class DataSaver { static boolean onMobileData() { return false; } static boolean isBasicMode() { return false; } }")
         (cls.build / "DebugBridge.java").write_text("package com.feurstagram.extension; class DebugBridge {"
             "static boolean isNetworkTraceEnabled() { return false; }"
+            "static void notice(String t) { }"
             "static void recordResponse(String p,int s,long r,long d,int n) { }"
             "static boolean shouldCapture(String p) { return false; }"
             "static void saveCapture(String p,byte[] b) { }}")

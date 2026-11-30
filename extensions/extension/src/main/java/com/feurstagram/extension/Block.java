@@ -113,9 +113,23 @@ public final class Block {
         return path != null && containsAny(path.toLowerCase(java.util.Locale.ROOT), META_AI);
     }
 
-    /** Photos and videos: only in basic mode (Data Saver) are they not fetched. */
-    static boolean isMedia(String host) {
-        return host != null && host.endsWith(".fbcdn.net") && DataSaver.isBasicMode();
+    /**
+     * In basic mode (Data Saver) video is not fetched from the CDN. Photos are: a photo in a
+     * chat, and the one just sent, must always load.
+     */
+    static boolean isMedia(String host, String path) {
+        if (host == null || path == null || !host.endsWith(".fbcdn.net") || !DataSaver.isBasicMode()) return false;
+        return path.contains(".mp4") || path.contains(".m4s") || path.contains("/o1/v/") || path.contains("/v/t16/");
+    }
+
+    /**
+     * Sending something: the upload hosts, the upload and finish requests, and the Direct
+     * broadcast requests that deliver it. None of Messengram's own cancel rules touch these.
+     */
+    static boolean isEssential(String host, String path) {
+        if (host != null && host.startsWith("rupload.")) return true;
+        return path != null && (path.contains("/rupload") || path.contains("/upload_")
+                || path.contains("/direct_v2/threads/broadcast/"));
     }
 
     static boolean isChatTheme(String path) {
@@ -139,11 +153,15 @@ public final class Block {
         // Story views belong to ghost mode, never to the telemetry switch.
         boolean storySeen = !telemetry && Ghost.isStorySeen(uri) && Ghost.hideStoryViews();
         boolean comments = Comments.isCommentList(path) && Config.isCommentsBlocked();
-        boolean theme = isChatTheme(path);
-        boolean tracker = isTracker(uri.getHost());
-        boolean metaAi = isMetaAi(path);
-        boolean media = isMedia(uri.getHost());
-        boolean background = BackgroundGuard.blocksRequest(path);
+        boolean essential = isEssential(uri.getHost(), path);
+        boolean theme = !essential && isChatTheme(path);
+        boolean tracker = !essential && isTracker(uri.getHost());
+        boolean metaAi = !essential && isMetaAi(path);
+        boolean media = !essential && isMedia(uri.getHost(), path);
+        boolean background = BackgroundGuard.blocksRequest(path) && !essential;
+        if (theme || tracker || metaAi || media || background) {
+            DebugBridge.notice("Messengram blocked: " + uri.getHost() + path);
+        }
         if (DebugBridge.isNetworkTraceEnabled()) {
             Log.i("FeurNet", (telemetry || storySeen || comments || theme || tracker || metaAi || media || background ? "cancel " : "request ") + uri.getHost() + " " + path);
         }

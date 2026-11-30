@@ -17,6 +17,9 @@ FLAGS  ?= --clone --shrink
 IMAGE  ?= feurstagram-build
 VOLUME ?= feur-gradle
 LOG    ?= build.log
+# Extra docker flag. If docker cannot create its virtual network ("failed to add the host <=> sandbox
+# pair interfaces"), run on the host's network: make build NET=--network=host
+NET    ?=
 # Optional native libraries to drop from the APK (comma separated), e.g.
 #   make build DROP_LIBS=librtc.so,libtorchmerged.so,libpytorchjnimerged.so
 DROP_LIBS ?= 
@@ -24,7 +27,7 @@ DROP_LIBS ?=
 #   make release STRIP_RES=raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
 STRIP_RES ?= raw/special_moments_h2_2026_halloween_halloween_ghosts_blackbg,raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
 
-DOCKER_RUN = docker run --rm --platform linux/amd64 \
+DOCKER_RUN = docker run --rm --platform linux/amd64 $(NET) \
 	--env-file .env -e FEURSTAGRAM_DROP_LIBS=$(DROP_LIBS) -e FEURSTAGRAM_STRIP_RES=$(STRIP_RES) \
 	-v "$(CURDIR):/work" -v $(VOLUME):/root/.gradle \
 	$(IMAGE)
@@ -74,14 +77,52 @@ image: .env
 		-t $(IMAGE) .
 
 check:
-	@grep -q "interceptBack" extensions/extension/src/main/java/com/feurstagram/extension/TopBar.java && echo "ok  TopBar (navigation)"
-	@grep -q "DM-only navigation" patches/src/main/kotlin/com/feurstagram/patches/settings/BackHistoryPatch.kt && echo "ok  DM-only navigation patch"
-	@grep -q "ADAPTER_CLASS_STRINGS" patches/src/main/kotlin/com/feurstagram/patches/shared/PatchHelpers.kt && echo "ok  adapter fingerprint (v458)"
-	@for f in extensions/extension/src/main/java/com/feurstagram/extension/LimitFeed.java \
-	          patches/src/main/kotlin/com/feurstagram/patches/network/FeedItemFilterPatch.kt \
-	          patches/src/main/kotlin/com/feurstagram/patches/network/LimitFeedToFollowingPatch.kt; do \
-	  if [ -e $$f ]; then echo "STALE FILE, delete it: $$f"; fi; done
-	@test -f $(BUNDLE) && echo "ok  $(BUNDLE)" || echo "missing $(BUNDLE)"
+	@fail=0; \
+	chk() { if grep -q "$$2" "$$3"; then echo "ok       $$1"; else echo "MISSING  $$1"; fail=1; fi; }; \
+	chk "Back goes to Messages (TopBar)" redirectBack extensions/extension/src/main/java/com/feurstagram/extension/TopBar.java; \
+	chk "send exemption (Block)" isEssential extensions/extension/src/main/java/com/feurstagram/extension/Block.java; \
+	chk "background guard" blocksRequest extensions/extension/src/main/java/com/feurstagram/extension/BackgroundGuard.java; \
+	chk "DM-only navigation patch" "DM-only navigation" patches/src/main/kotlin/com/feurstagram/patches/settings/BackHistoryPatch.kt; \
+	chk "DM-only background patch" "DM-only background" patches/src/main/kotlin/com/feurstagram/patches/settings/BackgroundPatch.kt; \
+	chk "no theme picker patch" "No theme picker" patches/src/main/kotlin/com/feurstagram/patches/settings/ThemePickerPatch.kt; \
+	chk "adapter fingerprint (v456/v458)" ADAPTER_CLASS_STRINGS patches/src/main/kotlin/com/feurstagram/patches/shared/PatchHelpers.kt; \
+	chk "hook calls Entry" "extension/Entry;" patches/src/main/kotlin/com/feurstagram/patches/settings/SettingsEntryPointPatch.kt; \
+	for f in extensions/extension/src/main/java/com/feurstagram/extension/Settings.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/UpdateChecker.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/ReleaseVersion.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/Quoicouview.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/QuoicouviewIntro.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/StoriesTrayRow.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/Onboarding.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/FollowPrompt.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/TimerPill.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/TimerSettings.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/ExpressiveSwitch.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/CacheCleaner.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/RestartActivity.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/Grayscale.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/ProfileSettingsButton.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/Timer.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/HomeTabWatcher.java \
+	           extensions/extension/src/main/java/com/feurstagram/extension/LimitFeed.java \
+	           patches/src/main/kotlin/com/feurstagram/patches/restart/RestartRelayPatch.kt \
+	           patches/src/main/kotlin/com/feurstagram/patches/update/InstallPermissionPatch.kt \
+	           patches/src/main/kotlin/com/feurstagram/patches/network/FeedItemFilterPatch.kt \
+	           patches/src/main/kotlin/com/feurstagram/patches/network/LimitFeedToFollowingPatch.kt \
+	           patches/src/main/kotlin/com/feurstagram/patches/network/SuggestedTrayEntriesPatch.kt \
+	           patches/src/main/kotlin/com/feurstagram/patches/ui/CommentsPatch.kt \
+	           patches/src/main/kotlin/com/feurstagram/patches/display/GrayscalePatch.kt \
+	           patches/src/main/kotlin/com/feurstagram/patches/creation \
+	           patches/src/main/kotlin/com/feurstagram/patches/privacy \
+	           patches/src/main/kotlin/com/feurstagram/patches/quoicouview \
+	           patches/src/main/kotlin/com/feurstagram/patches/shared/ReelModel.kt \
+	           docs \
+	           design \
+	           assets \
+	           setup.sh; do \
+	  if [ -e $$f ]; then echo "STALE    delete it: $$f"; fail=1; fi; done; \
+	if [ -f $(BUNDLE) ]; then echo "ok       $(BUNDLE)"; else echo "MISSING  $(BUNDLE)"; fail=1; fi; \
+	exit $$fail
 
 libs:
 	@test -f build/merged/Instagram.apk || { echo "no build/merged/Instagram.apk yet: run make build once"; exit 1; }

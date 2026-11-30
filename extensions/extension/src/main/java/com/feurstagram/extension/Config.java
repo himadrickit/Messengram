@@ -76,7 +76,7 @@ public final class Config {
 
     /** What the app applies: the stored block, unless the unlock timer opens it now. */
     private static boolean effective(String key) {
-        return storedBlocked(key) && !Timer.unlocks(key);
+        return storedBlocked(key);
     }
 
 
@@ -347,10 +347,6 @@ public final class Config {
     public static boolean isNavTabShown(String navKey) {
         // No bar: Messages is the only page; the others are reached from the top bar.
         if (isNavbarHidden()) return "nav_show_direct".equals(navKey);
-        // A running unlock session also brings back the icon of what it opens.
-        if ("nav_show_reels".equals(navKey) && Timer.unlocks("block_reels")) return true;
-        if ("nav_show_search".equals(navKey) && Timer.unlocks("block_explore")) return true;
-        if ("nav_show_home".equals(navKey) && Timer.unlocks("block_feed") && !isDirectOnly()) return true;
         if ("nav_show_home".equals(navKey)) return isHomeTabShown();
         if ("nav_show_direct".equals(navKey) && isDirectOnly()) return true;
         return getBlocked(navKey, navDefault(navKey));

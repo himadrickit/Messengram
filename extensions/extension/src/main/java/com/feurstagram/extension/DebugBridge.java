@@ -6,6 +6,10 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.widget.Toast;
+import android.os.SystemClock;
+import android.os.Looper;
+import android.os.Handler;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -61,8 +65,8 @@ public final class DebugBridge {
     private static final String LANDING_KEY = "landing_page";
 
     private static final String[] ACTIONS = {
-            "SET", "GET", "REMOVE", "DUMP", "NAV", "TRACE", "UPDATE", "WHATSNEW", "RESET", "RESTART", "SETTINGS", "PING",
-            "TREE", "INTRO", "CLICK", "TOUCH", "FIELDS", "NETSTATS", "CAPTURE",
+            "SET", "GET", "REMOVE", "DUMP", "NAV", "TRACE", "RESET", "PING",
+            "TREE", "CLICK", "TOUCH", "FIELDS", "NETSTATS", "CAPTURE",
     };
 
     private static boolean sInstalled;
@@ -135,6 +139,31 @@ public final class DebugBridge {
         } catch (Throwable t) {
             Log.w(TAG, "capture failed", t);
         }
+    }
+
+    private static long sNoticeAt;
+
+    /**
+     * Debug builds only: a toast naming a request Messengram cancelled, at most one every two
+     * seconds, to see on the phone itself what a rule caught when something stops working.
+     */
+    static void notice(final String text) {
+        if (!sNetworkTrace) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - sNoticeAt < 2000L) return;
+        sNoticeAt = now;
+        final Context context = Config.getAppContext();
+        if (context == null) return;
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
+                } catch (Throwable ignored) {
+                    // nothing to show it on
+                }
+            }
+        });
     }
 
     /** @see #sNetworkTrace */
@@ -236,12 +265,6 @@ public final class DebugBridge {
                 return touch(intent);
             case "FIELDS":
                 return fields(intent);
-            case "UPDATE":
-                return update();
-            case "WHATSNEW":
-                return whatsNew();
-            case "INTRO":
-                return intro();
             case "TRACE":
                 sNetworkTrace = intent.getBooleanExtra("value", !sNetworkTrace);
                 return "network trace " + (sNetworkTrace ? "on (logcat -s FeurNet:I)" : "off");
@@ -251,10 +274,6 @@ public final class DebugBridge {
                 return sCapture == null ? "capture off" : "capturing next " + sCaptureLeft + " " + sCapture;
             case "RESET":
                 return reset();
-            case "RESTART":
-                return restart(context);
-            case "SETTINGS":
-                return settings(intent);
             default:
                 return "unknown command " + command;
         }
@@ -697,73 +716,6 @@ public final class DebugBridge {
         prefs.edit().clear().apply();
         Config.setNeedsRestart();
         return "cleared " + count + " preferences";
-    }
-
-    private static String restart(Context context) {
-        ViewGroup tabBar = sTabBar.get();
-        final Context target = tabBar != null ? Settings.getActivityContext(tabBar) : context;
-        // The cleaner force-stops the process, so answer before it runs.
-        new android.os.Handler(android.os.Looper.getMainLooper())
-                .postDelayed(() -> CacheCleaner.clearAndRestart(target), 300);
-        return "restarting";
-    }
-
-    /**
-     * Run the update check the way the Settings button does. It has to go through
-     * the tab bar's Activity: the prompt is a Dialog, and a Dialog on the
-     * application context has no window token.
-     */
-    private static String update() {
-        ViewGroup tabBar = sTabBar.get();
-        if (tabBar == null) return "ERROR no tab bar (open the app first)";
-        tabBar.post(() -> {
-            Context activity = Settings.getActivityContext(tabBar);
-            if (activity != null) UpdateChecker.checkNow(activity);
-        });
-        return "update check started (pretending " + PRETEND_VERSION + " is installed)";
-    }
-
-    /**
-     * Show the "What's new" card for the latest published release. The real one
-     * only fires when the installed version changes, which can't be staged on a
-     * device, so this drives the same card straight from the newest release.
-     */
-    /** Show the card presenting Quoicouview mode, whether or not it is due. */
-    private static String intro() {
-        ViewGroup tabBar = sTabBar.get();
-        if (tabBar == null) return "ERROR no tab bar (open the app first)";
-        tabBar.post(() -> {
-            Context activity = Settings.getActivityContext(tabBar);
-            if (activity != null) QuoicouviewIntro.showNow(activity);
-        });
-        return "showing the Quoicouview card";
-    }
-
-    private static String whatsNew() {
-        ViewGroup tabBar = sTabBar.get();
-        if (tabBar == null) return "ERROR no tab bar (open the app first)";
-        tabBar.post(() -> {
-            Context activity = Settings.getActivityContext(tabBar);
-            if (activity != null) UpdateChecker.showLatestNotes(activity);
-        });
-        return "showing latest release notes";
-    }
-
-    /**
-     * Open the settings as the long-press does. {@code --ez detached true} opens
-     * them from a view built on the application context and never attached, as
-     * Instagram's pre-inflated layouts are: the owner must still be found.
-     */
-    private static String settings(Intent intent) {
-        ViewGroup tabBar = sTabBar.get();
-        if (tabBar == null) return "ERROR no tab bar (open the app first)";
-        boolean detached = intent.getBooleanExtra("detached", false);
-        tabBar.post(() -> {
-            View from = detached ? new View(Config.getAppContext()) : tabBar;
-            Context activity = Settings.getActivityContext(from);
-            if (activity != null) Settings.show(activity);
-        });
-        return "opening settings" + (detached ? " from a detached view" : "");
     }
 
     private static SharedPreferences prefs() {

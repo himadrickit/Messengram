@@ -258,7 +258,7 @@ public final class TopBar {
     private static void hideDivider(View bar, View window) {
         if (!(bar.getParent() instanceof ViewGroup)) return;
         ViewGroup parent = (ViewGroup) bar.getParent();
-        int thin = Settings.dp(bar.getContext(), 2);
+        int thin = Entry.dp(bar.getContext(), 2);
         for (int i = 0; i < parent.getChildCount(); i++) {
             View sibling = parent.getChildAt(i);
             if (sibling == bar || sibling instanceof ViewGroup) continue;
@@ -337,10 +337,10 @@ public final class TopBar {
         if (neighbour == null) return; // not laid out yet: the next pass
         Context context = end.getContext();
         SearchButton button = new SearchButton(context,
-                ProfileSettingsButton.iconColor(neighbour), ProfileSettingsButton.iconSize(neighbour));
+                iconColor(neighbour), iconSize(neighbour));
         button.setOnClickListener(v -> openTab(v, "search_tab"));
         end.addView(button, 0, new ViewGroup.LayoutParams(neighbour.getWidth(), neighbour.getHeight()));
-        Quoicouview.fitHeaderSides(context, end);
+        fitHeaderSides(context, end);
     }
 
     // --- The account switcher -----------------------------------------------------------
@@ -372,7 +372,7 @@ public final class TopBar {
         int[] t = new int[2];
         header.getLocationInWindow(a);
         title.getLocationInWindow(t);
-        int target = a[0] + Settings.dp(context, 16);
+        int target = a[0] + Entry.dp(context, 16);
         int shift = target - t[0];
         if (Math.abs(shift) > 1) block.setTranslationX(block.getTranslationX() + shift);
     }
@@ -411,6 +411,45 @@ public final class TopBar {
     private static boolean nonEmpty(TextView view) {
         CharSequence text = view.getText();
         return text != null && text.toString().trim().length() > 0;
+    }
+
+    // --- Sizing the header's button groups -----------------------------------------------------
+
+    private static int iconColor(View menu) {
+        if (menu instanceof android.widget.ImageView) {
+            ColorStateList tint = ((android.widget.ImageView) menu).getImageTintList();
+            if (tint != null) return tint.getDefaultColor();
+        }
+        int night = menu.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return night == android.content.res.Configuration.UI_MODE_NIGHT_NO ? 0xFF000000 : 0xFFFFFFFF;
+    }
+
+    private static int iconSize(View menu) {
+        int fallback = Entry.dp(menu.getContext(), 24);
+        android.graphics.drawable.Drawable glyph =
+                menu instanceof android.widget.ImageView ? ((android.widget.ImageView) menu).getDrawable() : null;
+        if (glyph == null || glyph.getIntrinsicHeight() <= 0) return fallback;
+        int inner = menu.getHeight() - menu.getPaddingTop() - menu.getPaddingBottom();
+        return inner > 0 ? Math.min(glyph.getIntrinsicHeight(), inner) : glyph.getIntrinsicHeight();
+    }
+
+    /** Widens the end button group to hold its new button, and the start group with it to keep the sides equal. */
+    private static void fitHeaderSides(Context context, ViewGroup buttons) {
+        ViewGroup.LayoutParams endParams = buttons.getLayoutParams();
+        if (endParams == null || endParams.width < 0) return; // sized by its content already
+        buttons.measure(0, 0);
+        int width = buttons.getMeasuredWidth();
+        View start = buttons.getParent() instanceof ViewGroup
+                ? byId((View) buttons.getParent(), context, "action_bar_start_action_buttons") : null;
+        ViewGroup.LayoutParams startParams = start == null ? null : start.getLayoutParams();
+        if (startParams != null && startParams.width == endParams.width) {
+            start.measure(0, 0);
+            width = Math.max(width, start.getMeasuredWidth());
+            startParams.width = width;
+            start.setLayoutParams(startParams);
+        }
+        endParams.width = width;
+        buttons.setLayoutParams(endParams);
     }
 
     // --- Finding views -------------------------------------------------------------------

@@ -11,7 +11,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.feurstagram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import com.feurstagram.patches.shared.Constants.EXTENSION
 
-private const val SETTINGS_CLASS = "Lcom/feurstagram/extension/Settings;"
+private const val SETTINGS_CLASS = "Lcom/feurstagram/extension/Entry;"
 
 private fun fieldType(instruction: Any?): String? =
     ((instruction as? ReferenceInstruction)?.reference as? FieldReference)?.type

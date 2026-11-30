@@ -58,8 +58,6 @@ public final class Hiders {
         observer.addOnGlobalLayoutListener(new LandingWatcher(root));
         // Keep swipes off the pages whose tab was hidden.
         HiddenTabSwipeSkipper.install(root);
-        // Stories tray on top of Messages, when Quoicouview mode is on.
-        Quoicouview.install(root);
         // The bar gone: profile, account switcher and search in the Messages header.
         TopBar.install(root);
     }
@@ -168,6 +166,23 @@ public final class Hiders {
         return false;
     }
 
+    private static java.lang.reflect.Field sUpdateList;
+
+    /** The list of rows inside a list update: the one non-static List field of the update object. */
+    static java.lang.reflect.Field updateList(Object update) {
+        java.lang.reflect.Field field = sUpdateList;
+        if (field != null && field.getDeclaringClass() == update.getClass()) return field;
+        for (java.lang.reflect.Field candidate : update.getClass().getDeclaredFields()) {
+            if (java.util.List.class.isAssignableFrom(candidate.getType())
+                    && !java.lang.reflect.Modifier.isStatic(candidate.getModifiers())) {
+                candidate.setAccessible(true);
+                sUpdateList = candidate;
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     /**
      * Called with every list update an {@code IgRecyclerViewAdapter} applies: takes
      * the Notes tray out when Notes are blocked. Instagram draws that row either
@@ -177,7 +192,7 @@ public final class Hiders {
     public static void onListUpdate(Object update) {
         try {
             if (update == null || !Config.isNotesBlocked()) return;
-            java.lang.reflect.Field field = Quoicouview.updateList(update);
+            java.lang.reflect.Field field = updateList(update);
             if (field == null) return;
             @SuppressWarnings("unchecked")
             java.util.List<Object> rows = (java.util.List<Object>) field.get(update);
