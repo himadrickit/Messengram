@@ -45,6 +45,7 @@ set -euo pipefail
 # Note the "|| true" on the ls|head lookups below: under `pipefail` a glob that
 # matches nothing makes the whole substitution fail, and `set -e` would abort the
 # script before the "not found" message it is meant to feed could ever print.
+source .env
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The CLI jar was renamed morphe-cli-* -> morphe-desktop-* upstream at 1.11; accept both.
 CLI="$(ls -t "$DIR"/tools/morphe-cli-*.jar "$DIR"/tools/morphe-desktop-*.jar 2>/dev/null | head -1 || true)"
@@ -319,14 +320,22 @@ fi
 # this is mostly a receipt — but a fingerprint that quietly stopped matching on a
 # new Instagram build is exactly the regression that shipped as issue #117.
 if [ -f "$REPORT" ] && command -v python3 >/dev/null 2>&1; then
-    python3 - "$REPORT" <<'EOF' || true
+    python3 - "$REPORT" <<'PY' || true
 import json, sys
-report = json.load(open(sys.argv[1]))
-for patch in report.get("appliedPatches", []):
-    print(f"    ok   {patch.get('name')}")
-for patch in report.get("failedPatches", []):
-    print(f"    FAIL {patch.get('name')}: {patch.get('exception') or patch.get('error') or ''}")
-EOF
+
+with open(sys.argv[1]) as f:
+    report = json.load(f)
+
+if isinstance(report, dict):
+    for key, label in (("appliedPatches", "ok"), ("failedPatches", "FAIL")):
+        for patch in report.get(key, []):
+            if isinstance(patch, dict):
+                print(f"    {label} {patch.get('name', patch)}")
+            else:
+                print(f"    {label} {patch}")
+else:
+    print(f"    Report: {report}")
+PY
 fi
 
 echo "==> [3/3] Output: $OUT"

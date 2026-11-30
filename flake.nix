@@ -36,12 +36,16 @@
       let
         pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
 
-        androidSdk = android-nixpkgs.sdk.${system} (sdkPkgs: with sdkPkgs; [
+      androidSdk = android-nixpkgs.sdk.${system} (sdkPkgs: with sdkPkgs; [
           cmdline-tools-latest
           platform-tools
+
           platforms-android-35
+          platforms-android-36
+
           build-tools-35-0-0
-        ]);
+          build-tools-36-0-0
+      ]);
       in
       {
         devShells.default = pkgs.mkShell {
@@ -62,7 +66,20 @@
           JAVA_HOME = "${pkgs.temurin-bin-21}";
 
           shellHook = ''
-            echo "Messengram dev shell: JDK 21 + Android SDK 35 / build-tools 35.0.0 ready."
+              if [ ! -O "$PWD" ]; then
+                  echo "ERROR: Project directory is not owned by $USER"
+                      return 1
+                      fi
+            export GRADLE_USER_HOME="$HOME/.gradle"
+
+            mkdir -p "$GRADLE_USER_HOME"
+
+            if [ ! -w "$GRADLE_USER_HOME" ]; then
+                 echo "ERROR: Gradle cache is not writable!"
+                     echo "Fix with: sudo chown -R $USER:$(id -gn) $GRADLE_USER_HOME"
+                     return 1
+                     fi
+            echo "Messengram dev shell: JDK 21 + Android SDK 35/36 ready."
             echo "ANDROID_HOME=$ANDROID_HOME"
             echo "Put your Instagram APK/BUNDLE next to build.sh, then: ./build.sh <file> [--clone] [--shrink]"
           '';
