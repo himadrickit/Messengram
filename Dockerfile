@@ -85,6 +85,16 @@ RUN set -eux; \
     fetch_latest_jar "MorpheApp/morphe-cli" "^morphe-(cli|desktop)-.*\\.jar$" /opt/feurstagram-tools; \
     fetch_latest_jar "REAndroid/APKEditor" "^APKEditor-.*\\.jar$" /opt/feurstagram-tools
 
+# The container still runs as root by default (see the Makefile's DOCKER_RUN), since
+# that's simplest for anyone just using this image standalone. But "-v $(CURDIR):/work"
+# bind-mounts the *project directory itself*, not just the Gradle cache, so anything
+# the build writes there (build/, tools/, the output APK, build.log) lands back on the
+# host owned by root — which then blocks a non-root tool (a Nix dev shell, say) from
+# touching the same files later. Making the whole SDK world-writable means the Makefile
+# can instead run this image as the host's own UID/GID (see --user in the Makefile) and
+# still have sdkmanager/aapt2/apksigner work, with nothing left root-owned on the host.
+RUN chmod -R a+rwX /opt/android-sdk /opt/feurstagram-tools
+
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 

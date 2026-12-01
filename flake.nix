@@ -66,19 +66,54 @@
           JAVA_HOME = "${pkgs.temurin-bin-21}";
 
           shellHook = ''
-              if [ ! -O "$PWD" ]; then
-                  echo "ERROR: Project directory is not owned by $USER"
-                      return 1
-                      fi
+            # A previous Docker run writes into this same tree as root (it bind-mounts
+            # the project dir; see the Makefile), which leaves build/, tools/, the output
+            # APK and build.log root-owned afterwards and blocks this (unprivileged) shell
+            # from touching them. You still own the directories those live in, so you can
+            # delete the leftovers yourself without sudo; only foreign-owned paths are
+            # touched, and each is recreated empty, never silently skipped.
+            for p in build patches/build extensions/extension/build tools; do
+              [ -e "$p" ] || continue
+              if find "$p" ! -user "$(id -u)" -print -quit 2>/dev/null | grep -q .; then
+                if rm -rf "$p" 2>/dev/null; then
+                  echo "nix develop: cleared a root-owned leftover from Docker: $p"
+                else
+                  echo "nix develop: $p has root-owned files and could not be cleared automatically."
+                  echo "  fix once with: sudo chown -R $(id -u):$(id -g) \"$p\""
+                fi
+              fi
+            done
+            for f in *.apk build.log; do
+              [ -e "$f" ] || continue
+              if [ ! -O "$f" ]; then
+                if rm -f "$f" 2>/dev/null; then
+                  echo "nix develop: cleared a root-owned leftover from Docker: $f"
+                else
+                  echo "nix develop: $f is root-owned and could not be removed automatically."
+                  echo "  fix once with: sudo chown $(id -u):$(id -g) \"$f\""
+                fi
+              fi
+            done
+
+            # The project checkout itself being root-owned is a different, rarer problem
+            # (not something a normal Docker run causes) and too broad to fix blindly here.
+            if [ ! -O "$PWD" ]; then
+              echo "nix develop: $PWD itself is not owned by $USER."
+              echo "  fix once with: sudo chown -R $(id -u):$(id -g) \"$PWD\""
+              return 1
+            fi
+
+            # Shared across every Gradle/Android project on this machine, on purpose: the
+            # whole point of this shell is to stop paying the Gradle-distribution and
+            # dependency download cost per project, Docker image, or container restart.
             export GRADLE_USER_HOME="$HOME/.gradle"
-
             mkdir -p "$GRADLE_USER_HOME"
-
             if [ ! -w "$GRADLE_USER_HOME" ]; then
-                 echo "ERROR: Gradle cache is not writable!"
-                     echo "Fix with: sudo chown -R $USER:$(id -gn) $GRADLE_USER_HOME"
-                     return 1
-                     fi
+              echo "nix develop: $GRADLE_USER_HOME (your shared Gradle cache) is not writable."
+              echo "  fix once with: sudo chown -R $(id -u):$(id -g) \"$GRADLE_USER_HOME\""
+              return 1
+            fi
+
             echo "Messengram dev shell: JDK 21 + Android SDK 35/36 ready."
             echo "ANDROID_HOME=$ANDROID_HOME"
             echo "Put your Instagram APK/BUNDLE next to build.sh, then: ./build.sh <file> [--clone] [--shrink]"

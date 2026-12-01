@@ -1,16 +1,25 @@
-# Build helpers for the docker setup. Secrets live in .env (see .env.example).
+# Build helpers. Two backends, same targets either way:
+#   - nix-*   runs inside `nix develop` (flake.nix): no image, no container, and
+#             the Gradle cache (~/.gradle) is shared with every other project on
+#             this machine, so it's downloaded once, not per project or per build.
+#   - the rest run in the Docker image, for machines without Nix or for CI.
+# Secrets for the Docker path live in .env (see .env.example); the Nix path reads
+# the same variables from your shell, so `export`, don't `.env`, before nix-build.
 #
-#   make build     patched APK, debug build (ADB-drivable settings)
-#   make release   patched APK without the debug bridge
-#   make status    which patches applied / failed in the last build
-#   make clean     remove the APK, the log and the Gradle build folders
-#   make reset     fix "Timeout waiting to lock journal cache" (stops build
-#                  containers, clears the stale lock; keeps downloaded deps)
-#   make nuke      reset + delete the Gradle volume (next build re-downloads)
-#   make libs      list the biggest native libraries in the merged APK (names differ per version)
-#   make big       list the biggest entries of any kind in the merged APK
-#   make image     (re)build the docker image
-#   make check     sanity-check that the sources are the DM-only ones
+#   make build         (docker) patched APK, debug build (ADB-drivable settings)
+#   make release       (docker) patched APK without the debug bridge
+#   make nix-build      (nix)   same as `make build`, via `nix develop`
+#   make nix-release    (nix)   same as `make release`, via `nix develop`
+#   make status        which patches applied / failed in the last build (either backend)
+#   make clean         remove the APK, the log and the Gradle build folders
+#   make reset         (docker) fix "Timeout waiting to lock journal cache" (stops
+#                      build containers, clears the stale lock; keeps downloaded deps)
+#   make nuke          (docker) reset + delete the Gradle volume (next build re-downloads)
+#   make nix-reset      (nix)   the same fix for a stuck Gradle daemon/lock, no Docker involved
+#   make libs           list the biggest native libraries in the merged APK (names differ per version)
+#   make big            list the biggest entries of any kind in the merged APK
+#   make image          (re)build the docker image
+#   make check          sanity-check that the sources are the DM-only ones
 
 BUNDLE ?= Instagram.apkm
 FLAGS  ?= --clone --shrink
@@ -27,15 +36,26 @@ DROP_LIBS ?=
 #   make release STRIP_RES=raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
 STRIP_RES ?= raw/special_moments_h2_2026_halloween_halloween_ghosts_blackbg,raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
 
+# --user + HOME=/tmp: runs as the host's own UID/GID instead of root, so the build
+# output this writes back into the bind-mounted project dir ("-v $(CURDIR):/work")
+# comes out owned by you, not root — the thing that used to block a Nix shell (or
+# anything else non-root) from touching the same tree afterwards. /opt/android-sdk
+# is world-writable in the image for exactly this (see the Dockerfile), so the SDK
+# still works under a UID that has no /etc/passwd entry inside the container.
 DOCKER_RUN = docker run --rm --platform linux/amd64 $(NET) \
+	--user "$(shell id -u):$(shell id -g)" -e HOME=/tmp \
 	--env-file .env -e FEURSTAGRAM_DROP_LIBS=$(DROP_LIBS) -e FEURSTAGRAM_STRIP_RES=$(STRIP_RES) \
 	-v "$(CURDIR):/work" -v $(VOLUME):/root/.gradle \
 	$(IMAGE)
 
-.PHONY: help build release status clean distclean reset nuke image check libs big
+# nix develop -c <cmd> inherits whatever's already exported in your shell, so these
+# env assignments on the recipe line reach build.sh the same way -e does for Docker.
+NIX_RUN = FEURSTAGRAM_DROP_LIBS="$(DROP_LIBS)" FEURSTAGRAM_STRIP_RES="$(STRIP_RES)" nix develop -c
+
+.PHONY: help build release nix-build nix-release status clean distclean reset nuke nix-reset image check libs big
 
 help:
-	@sed -n '2,12p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '2,22p' Makefile | sed 's/^# \{0,1\}//'
 
 .env:
 	@echo "Missing .env: cp .env.example .env and fill it in." >&2; exit 1
@@ -46,6 +66,14 @@ build: .env
 
 release: .env
 	$(DOCKER_RUN) ./build.sh $(BUNDLE) $(FLAGS) 2>&1 | tee $(LOG)
+	@$(MAKE) --no-print-directory status
+
+nix-build:
+	$(NIX_RUN) ./build.sh $(BUNDLE) $(FLAGS) --debug 2>&1 | tee $(LOG)
+	@$(MAKE) --no-print-directory status
+
+nix-release:
+	$(NIX_RUN) ./build.sh $(BUNDLE) $(FLAGS) 2>&1 | tee $(LOG)
 	@$(MAKE) --no-print-directory status
 
 status:
@@ -70,6 +98,16 @@ reset:
 nuke: reset
 	-docker volume rm $(VOLUME)
 	@echo "Volume removed: the next build downloads everything again."
+
+# The Nix-side equivalent: no container to kill, just a stuck Gradle daemon (./gradlew
+# --stop is a no-op if there isn't one) and the same kind of stale lock, in your real
+# ~/.gradle instead of a Docker volume.
+nix-reset:
+	@nix develop -c bash -c '\
+		./gradlew --stop >/dev/null 2>&1 || true; \
+		lock="$$GRADLE_USER_HOME/caches/journal-1/journal-1.lock"; \
+		if [ -e "$$lock" ]; then rm -f "$$lock"; echo "Gradle lock cleared."; \
+		else echo "No stale Gradle lock found."; fi'
 
 image: .env
 	docker build --platform linux/amd64 \
