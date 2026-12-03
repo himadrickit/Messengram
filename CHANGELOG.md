@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Blend's icon in a thread's own header (next to the call buttons) is hidden, on top of its data already being refused.
+- The location and contacts "Set up on new device" priming screens (Instagram's own UI, shown independently of the manifest permission) are now advanced past automatically, since there's nothing left for them to grant.
+- The chat theme/font "Customize" bottom sheet is dismissed the moment it opens, closing the gap the activity-only "No theme picker" patch left (it's a bottom sheet, not a deep link).
+- A profile's posts and reels grid (`block_profile_grid`) is off by default — it loads normally — and is forced on only in basic mode (Data Saver), alongside the existing video hold-back.
+
 - **No navigation bar by default** (`hide_navbar`). Messages is the only page; the profile
   button, account switcher and a search button live in the Messages header (`TopBar`).
   Long-press the profile button for the settings.

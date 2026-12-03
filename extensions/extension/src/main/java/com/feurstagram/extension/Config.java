@@ -95,7 +95,7 @@ public final class Config {
                 {"block_comments", "false"},
                 {"block_notifications", "false"},
                 {"block_threads", "true"},
-                {"block_profile_grid", "true"},
+                {"block_profile_grid", "false"},
         };
         for (String[] entry : defaults) SURFACE_DEFAULTS.put(entry[0], entry[1]);
     }
@@ -251,7 +251,13 @@ public final class Config {
     public static boolean isThreadsButtonBlocked() { return effective("block_threads"); }
 
     /** Whether the posts and reels grid of profiles is emptied (header, stories and Message stay). */
-    public static boolean isProfileGridBlocked() { return effective("block_profile_grid"); }
+    /**
+     * A profile's posts and reels grid. Off by default: it loads like any other profile.
+     * Forced on in basic mode (Data Saver), the same way video from the CDN is held back
+     * there — a profile's grid is the single heaviest thing a chat can lead to, a wall of
+     * thumbnails rather than the one photo a message carries.
+     */
+    public static boolean isProfileGridBlocked() { return effective("block_profile_grid") || DataSaver.isBasicMode(); }
 
     /**
      * Whether Instagram's popups (its own toasts: "Couldn't refresh feed",

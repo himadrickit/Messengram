@@ -114,6 +114,20 @@
               return 1
             fi
 
+            # build.sh needs tools/morphe-*.jar and tools/APKEditor-*.jar, which only ever
+            # got there via Docker's entrypoint.sh before — nothing fetched them for this
+            # shell. Mirror that here, once: a missing GITHUB_TOKEN just means the fetch
+            # may hit GitHub's 60/hr unauthenticated cap, not that this shell is broken.
+            if [ ! -f fetch-tools.sh ]; then
+              : # not at the project root (or an older checkout); nothing to fetch here
+            elif ! ls tools/morphe-*.jar >/dev/null 2>&1 || ! ls tools/APKEditor-*.jar >/dev/null 2>&1; then
+              echo "nix develop: fetching tools/*.jar (Morphe CLI, APKEditor)..."
+              if ! ./fetch-tools.sh; then
+                echo "nix develop: couldn't fetch tools/*.jar automatically (see above)."
+                echo "  retry by hand: export GITHUB_TOKEN=<classic PAT>, then ./fetch-tools.sh"
+              fi
+            fi
+
             echo "Messengram dev shell: JDK 21 + Android SDK 35/36 ready."
             echo "ANDROID_HOME=$ANDROID_HOME"
             echo "Put your Instagram APK/BUNDLE next to build.sh, then: ./build.sh <file> [--clone] [--shrink]"

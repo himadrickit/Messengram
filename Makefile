@@ -19,6 +19,7 @@
 #   make libs           list the biggest native libraries in the merged APK (names differ per version)
 #   make big            list the biggest entries of any kind in the merged APK
 #   make image          (re)build the docker image
+#   make tools           fetch tools/*.jar (Morphe CLI, APKEditor) without Docker
 #   make check          sanity-check that the sources are the DM-only ones
 
 BUNDLE ?= Instagram.apkm
@@ -52,10 +53,10 @@ DOCKER_RUN = docker run --rm --platform linux/amd64 $(NET) \
 # env assignments on the recipe line reach build.sh the same way -e does for Docker.
 NIX_RUN = FEURSTAGRAM_DROP_LIBS="$(DROP_LIBS)" FEURSTAGRAM_STRIP_RES="$(STRIP_RES)" nix develop -c
 
-.PHONY: help build release nix-build nix-release status clean distclean reset nuke nix-reset image check libs big
+.PHONY: help build release nix-build nix-release status clean distclean reset nuke nix-reset image check libs big tools
 
 help:
-	@sed -n '2,22p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '2,23p' Makefile | sed 's/^# \{0,1\}//'
 
 .env:
 	@echo "Missing .env: cp .env.example .env and fill it in." >&2; exit 1
@@ -160,7 +161,15 @@ check:
 	           setup.sh; do \
 	  if [ -e $$f ]; then echo "STALE    delete it: $$f"; fail=1; fi; done; \
 	if [ -f $(BUNDLE) ]; then echo "ok       $(BUNDLE)"; else echo "MISSING  $(BUNDLE)"; fail=1; fi; \
+	if ls tools/morphe-*.jar > /dev/null 2>&1 && ls tools/APKEditor-*.jar > /dev/null 2>&1; then \
+	  echo "ok       tools/*.jar"; \
+	else \
+	  echo "MISSING  tools/*.jar (run: make tools)"; fail=1; \
+	fi; \
 	exit $$fail
+
+tools:
+	@./fetch-tools.sh
 
 libs:
 	@test -f build/merged/Instagram.apk || { echo "no build/merged/Instagram.apk yet: run make build once"; exit 1; }

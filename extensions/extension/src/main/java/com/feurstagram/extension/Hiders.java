@@ -6,6 +6,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.HorizontalScrollView;
+import android.view.KeyEvent;
+import android.widget.TextView;
+
+import java.util.Locale;
 
 /**
  * UI-level hiders and the landing-page redirect, all installed on the main
@@ -41,6 +45,9 @@ public final class Hiders {
                 false, false, "ls_nav_bar", "news_tab"));
         // Threads button in the profile header.
         observer.addOnGlobalLayoutListener(new ThreadsButtonHider(root));
+        installBlendIconHider();
+        installPermissionPrimingSkip();
+        installCustomizeSheetDismisser();
         // Bottom-navigation icons, each shown/hidden independently. These use the
         // inverted "nav_show_<tab>" preference (true = shown). Home has its own
         // hider: it carries the settings gesture, so it may only go when another
@@ -244,6 +251,119 @@ public final class Hiders {
             if (key != null && !"feed_tab".equals(name) && Config.isNavTabShown(key)) return true;
         }
         return false;
+    }
+
+    private static boolean blendIconHiderInstalled;
+    private static int blendEntryPointId = -1;
+
+    /**
+     * The Blend icon in a thread's own action bar (next to the call buttons): Blend is
+     * already refused at the network layer (its media endpoint is always cancelled), so
+     * the icon is taken off every thread window too, rather than leave a dead button.
+     */
+    private static void installBlendIconHider() {
+        if (blendIconHiderInstalled) return;
+        blendIconHiderInstalled = true;
+        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            try {
+                if (blendEntryPointId == -1) blendEntryPointId = resolveId(root.getContext(), "blend_chat_entry_point");
+                hide(blendEntryPointId == 0 ? null : root.findViewById(blendEntryPointId));
+            } catch (Throwable ignored) {
+                // the icon stays
+            }
+        }));
+    }
+
+    private static boolean permissionPrimingInstalled;
+
+    // The shared header of Instagram's own pre-permission "education" screens (seen so
+    // far: location, then contacts), on first login or a fresh install. Removing the
+    // manifest permission stops Android from ever granting anything to these, but not
+    // Instagram's own UI step from showing; each is found by this header text instead
+    // and advanced past the same way a tap would, which is harmless now that there is
+    // nothing left for "Continue"/"Allow" to actually grant.
+    private static final String[] PERMISSION_PRIMING_HEADERS = {"Set up on new device"};
+    private static final String[] PERMISSION_PRIMING_BUTTONS = {"continue", "allow", "turn on", "next", "got it", "ok"};
+
+    private static void installPermissionPrimingSkip() {
+        if (permissionPrimingInstalled) return;
+        permissionPrimingInstalled = true;
+        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            try {
+                if (!containsText(root, PERMISSION_PRIMING_HEADERS)) return;
+                View button = findButtonByText(root, PERMISSION_PRIMING_BUTTONS);
+                if (button != null && button.isShown()) button.performClick();
+            } catch (Throwable ignored) {
+                // the screen stays; nothing it asks for can be granted either way
+            }
+        }));
+    }
+
+    private static boolean customizeSheetInstalled;
+
+    // The chat theme/font picker ("Customize", with its own "Theme" and "Font" tabs and
+    // "Preview"/"Apply" buttons) is a bottom sheet, not a screen reachable only from a
+    // deep link, so the activity-level patch that closes the deep-link entry points
+    // ("No theme picker") never sees it. Matched on this whole combination, since
+    // "Customize" alone is used elsewhere in the app for unrelated things.
+    private static final String[] CUSTOMIZE_SHEET_TEXTS = {"Customize", "Theme", "Font", "Preview", "Apply"};
+
+    private static void installCustomizeSheetDismisser() {
+        if (customizeSheetInstalled) return;
+        customizeSheetInstalled = true;
+        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            try {
+                if (!containsAllText(root, CUSTOMIZE_SHEET_TEXTS)) return;
+                // A real back-press on this window's own decor view: standard Android
+                // bottom sheets and dialogs already dismiss themselves on it, so this
+                // asks for the same thing the user's own back gesture would.
+                root.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
+                root.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
+            } catch (Throwable ignored) {
+                // the sheet stays
+            }
+        }));
+    }
+
+    private static boolean containsText(View view, String[] needles) {
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null) {
+                String t = text.toString();
+                for (String needle : needles) if (t.contains(needle)) return true;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (containsText(group.getChildAt(i), needles)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every needle has to show up somewhere in the tree, not necessarily the same view. */
+    private static boolean containsAllText(View view, String[] needles) {
+        for (String needle : needles) if (!containsText(view, new String[] {needle})) return false;
+        return true;
+    }
+
+    private static View findButtonByText(View view, String[] needles) {
+        if (view instanceof TextView && view.isClickable()) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null) {
+                String t = text.toString().trim().toLowerCase(Locale.ROOT);
+                for (String needle : needles) if (t.equals(needle) || t.startsWith(needle)) return view;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findButtonByText(group.getChildAt(i), needles);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static boolean commentHiderInstalled;
