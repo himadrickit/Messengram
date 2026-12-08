@@ -386,8 +386,32 @@ public final class TopBar {
         int[] a = new int[2];
         int[] t = new int[2];
         header.getLocationInWindow(a);
-        title.getLocationInWindow(t);
         int target = a[0] + Entry.dp(context, 16);
+
+        // Reserve the left half for the account switcher, independently of the
+        // number of buttons on the right. If those buttons themselves extend into
+        // that half, leave a small gap instead of overlapping their touch targets.
+        int rightEdge = a[0] + header.getWidth() / 2;
+        if (end != null && end.isShown() && end.getWidth() > 0) {
+            int[] endLocation = new int[2];
+            end.getLocationInWindow(endLocation);
+            rightEdge = Math.min(rightEdge, endLocation[0] - Entry.dp(context, 8));
+        }
+        int targetWidth = Math.max(0, rightEdge - target);
+        if (targetWidth > 0) {
+            ViewGroup.LayoutParams blockParams = block.getLayoutParams();
+            if (blockParams != null && blockParams.width != targetWidth) {
+                blockParams.width = targetWidth;
+                block.setLayoutParams(blockParams);
+            }
+            if (title instanceof TextView && title != block) {
+                // Leave room for the native dropdown indicator beside the name.
+                int nameWidth = Math.max(0, targetWidth - Entry.dp(context, 24));
+                TextView name = (TextView) title;
+                if (name.getMaxWidth() != nameWidth) name.setMaxWidth(nameWidth);
+            }
+        }
+        title.getLocationInWindow(t);
         int shift = target - t[0];
         if (Math.abs(shift) > 1) block.setTranslationX(block.getTranslationX() + shift);
     }
@@ -448,23 +472,16 @@ public final class TopBar {
         return inner > 0 ? Math.min(glyph.getIntrinsicHeight(), inner) : glyph.getIntrinsicHeight();
     }
 
-    /** Widens the end button group to hold its new button, and the start group with it to keep the sides equal. */
+    /** Widen only the right-side group; mirroring it on the left shrinks the title. */
     private static void fitHeaderSides(Context context, ViewGroup buttons) {
         ViewGroup.LayoutParams endParams = buttons.getLayoutParams();
-        if (endParams == null || endParams.width < 0) return; // sized by its content already
+        if (endParams == null || endParams.width < 0) return;
         buttons.measure(0, 0);
         int width = buttons.getMeasuredWidth();
-        View start = buttons.getParent() instanceof ViewGroup
-                ? byId((View) buttons.getParent(), context, "action_bar_start_action_buttons") : null;
-        ViewGroup.LayoutParams startParams = start == null ? null : start.getLayoutParams();
-        if (startParams != null && startParams.width == endParams.width) {
-            start.measure(0, 0);
-            width = Math.max(width, start.getMeasuredWidth());
-            startParams.width = width;
-            start.setLayoutParams(startParams);
+        if (width > 0 && endParams.width != width) {
+            endParams.width = width;
+            buttons.setLayoutParams(endParams);
         }
-        endParams.width = width;
-        buttons.setLayoutParams(endParams);
     }
 
     // --- Finding views -------------------------------------------------------------------
