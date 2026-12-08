@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Repack only root classes*.dex entries with DEFLATE, then align the APK.
+# This invalidates all APK signatures. The caller MUST sign it afterwards.
+set -euo pipefail
+if [ "$#" -ne 2 ] || [ ! -f "$1" ] || [ ! -x "$2" ]; then
+    echo "usage: compress-dex.sh <apk> <zipalign>" >&2; exit 2
+fi
+for tool in unzip zip sha256sum mktemp; do
+    command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
+done
+APK="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+ZIPALIGN="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/messengram-dex.XXXXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+mapfile -t DEX < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?\.dex$' | sort -V)
+if [ "${#DEX[@]}" -eq 0 ] || [[ ! " ${DEX[*]} " =~ " classes.dex " ]]; then
+    echo "No root classes.dex found; refusing to modify APK" >&2; exit 1
+fi
+unzip -q "$APK" "${DEX[@]}" -d "$TMP/dex"
+cp "$APK" "$TMP/repack.apk"
+zip -q -d "$TMP/repack.apk" "${DEX[@]}"
+(cd "$TMP/dex" && zip -q -9 "$TMP/repack.apk" "${DEX[@]}")
+# -p aligns uncompressed native libraries to a 4 KiB boundary, besides the
+# normal 4-byte ZIP alignment. The caller signs only after this step.
+"$ZIPALIGN" -f -p 4 "$TMP/repack.apk" "$TMP/aligned.apk"
+unzip -tq "$TMP/aligned.apk" >/dev/null
+for name in "${DEX[@]}"; do
+    expected="$(sha256sum "$TMP/dex/$name" | awk '{print $1}')"
+    actual="$(unzip -p "$TMP/aligned.apk" "$name" | sha256sum | awk '{print $1}')"
+    if [ "$expected" != "$actual" ]; then echo "DEX mismatch: $name" >&2; exit 1; fi
+done
+# Copy to a sibling, then rename: do not destroy the original on a failed repack.
+cp "$TMP/aligned.apk" "$APK.dex-compressed.tmp"
+mv -f "$APK.dex-compressed.tmp" "$APK"
+echo "    compressed and verified ${#DEX[@]} DEX files; APK must now be signed"

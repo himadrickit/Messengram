@@ -26,6 +26,18 @@ public final class Hiders {
         return nativeChoice && !Config.isQuoicouviewEnabled() && !Config.isNotesBlocked();
     }
 
+    /** Start narrow window dismissers before login/onboarding can appear. */
+    public static void startWindowHiders(android.app.Application app) {
+        try {
+            Windows.start(app);
+            installPermissionPrimingSkip();
+            installCustomizeSheetDismisser();
+            installFeatureIntroDismisser();
+        } catch (Throwable ignored) {
+            // Never prevent Instagram from starting because of a UI helper.
+        }
+    }
+
     /** Install every UI hider and the landing redirect on the tab-bar root. */
     public static void installAll(ViewGroup root) {
         if (root == null) return;
@@ -289,27 +301,63 @@ public final class Hiders {
 
     private static boolean permissionPrimingInstalled;
 
-    // The shared header of Instagram's own pre-permission "education" screens (seen so
-    // far: location, then contacts), on first login or a fresh install. Removing the
-    // manifest permission stops Android from ever granting anything to these, but not
-    // Instagram's own UI step from showing; each is found by this header text instead
-    // and advanced past the same way a tap would, which is harmless now that there is
-    // nothing left for "Continue"/"Allow" to actually grant.
-    private static final String[] PERMISSION_PRIMING_HEADERS = {"Set up on new device"};
-    private static final String[] PERMISSION_PRIMING_BUTTONS = {"continue", "allow", "turn on", "next", "got it", "ok"};
-
+    // Narrow English-only match: do not click generic Allow/Continue on unrelated
+    // onboarding, account, security or Android permission screens. The location
+    // continuation is safe only when neither location permission is declared.
     private static void installPermissionPrimingSkip() {
         if (permissionPrimingInstalled) return;
         permissionPrimingInstalled = true;
         Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             try {
-                if (!containsText(root, PERMISSION_PRIMING_HEADERS)) return;
-                View button = findButtonByText(root, PERMISSION_PRIMING_BUTTONS);
-                if (button != null && button.isShown()) button.performClick();
-            } catch (Throwable ignored) {
-                // the screen stays; nothing it asks for can be granted either way
-            }
+                if (!root.hasWindowFocus() || !containsText(root, new String[] {"Set up on new device"})) return;
+                if (containsText(root, new String[] {"To use Location Services"})
+                        && !declaresPermission(root.getContext(), "android.permission.ACCESS_FINE_LOCATION")
+                        && !declaresPermission(root.getContext(), "android.permission.ACCESS_COARSE_LOCATION")) {
+                    clickOnce(findButtonByText(root, new String[] {"continue"}));
+                } else if (containsText(root, new String[] {"Allow access to contacts to find people to follow"})
+                        && !declaresPermission(root.getContext(), "android.permission.READ_CONTACTS")) {
+                    clickOnce(findButtonByText(root, new String[] {"skip"}));
+                }
+            } catch (Throwable ignored) { }
         }));
+    }
+
+    private static boolean declaresPermission(Context context, String wanted) {
+        try {
+            android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(
+                    context.getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS);
+            if (info.requestedPermissions != null) for (String permission : info.requestedPermissions) {
+                if (wanted.equals(permission)) return true;
+            }
+            return false;
+        } catch (Throwable error) {
+            return true; // cannot establish it is safe; leave the screen alone
+        }
+    }
+
+    private static boolean featureIntrosInstalled;
+    private static void installFeatureIntroDismisser() {
+        if (featureIntrosInstalled) return;
+        featureIntrosInstalled = true;
+        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            try {
+                if (!root.hasWindowFocus()) return;
+                if (containsText(root, new String[] {"Introducing the Instagram map", "Introducing instants"})) {
+                    clickOnce(findButtonByText(root, new String[] {"not now"}));
+                } else if (containsText(root, new String[] {"Now you can like notes"})) {
+                    clickOnce(findButtonByText(root, new String[] {"ok"}));
+                }
+            } catch (Throwable ignored) { }
+        }));
+    }
+
+    private static final java.util.Set<View> CLICKED_PROMPTS =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<View, Boolean>());
+    private static void clickOnce(View button) {
+        if (button != null && button.isShown() && button.isEnabled() && !CLICKED_PROMPTS.contains(button)) {
+            CLICKED_PROMPTS.add(button);
+            if (!button.performClick()) CLICKED_PROMPTS.remove(button);
+        }
     }
 
     private static boolean customizeSheetInstalled;
@@ -326,7 +374,8 @@ public final class Hiders {
         customizeSheetInstalled = true;
         Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             try {
-                if (!containsAllText(root, CUSTOMIZE_SHEET_TEXTS)) return;
+                if (!root.hasWindowFocus() || !containsAllText(root, CUSTOMIZE_SHEET_TEXTS)) return;
+                if (Windows.dismissDialog(root)) return;
                 // A real back-press on this window's own decor view: standard Android
                 // bottom sheets and dialogs already dismiss themselves on it, so this
                 // asks for the same thing the user's own back gesture would.
@@ -339,7 +388,7 @@ public final class Hiders {
     }
 
     private static boolean containsText(View view, String[] needles) {
-        if (view instanceof TextView) {
+        if (view instanceof TextView && view.isShown()) {
             CharSequence text = ((TextView) view).getText();
             if (text != null) {
                 String t = text.toString();
@@ -362,11 +411,17 @@ public final class Hiders {
     }
 
     private static View findButtonByText(View view, String[] needles) {
-        if (view instanceof TextView && view.isClickable()) {
+        if (view instanceof TextView && view.isShown()) {
             CharSequence text = ((TextView) view).getText();
             if (text != null) {
                 String t = text.toString().trim().toLowerCase(Locale.ROOT);
-                for (String needle : needles) if (t.equals(needle) || t.startsWith(needle)) return view;
+                for (String needle : needles) if (t.equals(needle)) {
+                    View candidate = view;
+                    for (int depth = 0; depth < 3 && candidate != null; depth++) {
+                        if (candidate.isClickable() && candidate.isEnabled()) return candidate;
+                        candidate = candidate.getParent() instanceof View ? (View) candidate.getParent() : null;
+                    }
+                }
             }
         }
         if (view instanceof ViewGroup) {
