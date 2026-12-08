@@ -526,8 +526,9 @@ public final class TopBar {
             float left = (getWidth() - iconSize) / 2f;
             float top = (getHeight() - iconSize) / 2f;
             paint.setStrokeWidth(2f * unit);
-            for (float y : new float[] {7f, 12f, 17f}) {
-                canvas.drawLine(left + 4f * unit, top + y * unit, left + 20f * unit, top + y * unit, paint);
+            // The profile hamburger uses three wide, evenly spaced strokes.
+            for (float y : new float[] {5f, 12f, 19f}) {
+                canvas.drawLine(left + 2f * unit, top + y * unit, left + 22f * unit, top + y * unit, paint);
             }
         }
     }
