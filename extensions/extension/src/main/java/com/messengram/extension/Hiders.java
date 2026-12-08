@@ -81,11 +81,31 @@ public final class Hiders {
         TopBar.install(root);
     }
 
+    // Successful lookups are stable for a Resources instance. Do not cache misses:
+    // Instagram can install additional resources after the first layout.
+    private static final java.util.WeakHashMap<Resources, java.util.Map<String, Integer>> ID_CACHE =
+            new java.util.WeakHashMap<>();
+
     static int resolveId(Context context, String name) {
         Resources resources = context.getResources();
-        int id = resources.getIdentifier(name, "id", context.getPackageName());
-        if (id == 0) {
-            id = resources.getIdentifier(name, "id", "com.instagram.android");
+        String appPackage = context.getPackageName();
+        String key = appPackage + ":" + name;
+        synchronized (ID_CACHE) {
+            java.util.Map<String, Integer> names = ID_CACHE.get(resources);
+            Integer cached = names == null ? null : names.get(key);
+            if (cached != null) return cached;
+        }
+        int id = resources.getIdentifier(name, "id", appPackage);
+        if (id == 0) id = resources.getIdentifier(name, "id", "com.instagram.android");
+        if (id != 0) {
+            synchronized (ID_CACHE) {
+                java.util.Map<String, Integer> names = ID_CACHE.get(resources);
+                if (names == null) {
+                    names = new java.util.HashMap<>();
+                    ID_CACHE.put(resources, names);
+                }
+                names.put(key, id);
+            }
         }
         return id;
     }
@@ -307,7 +327,7 @@ public final class Hiders {
     private static void installPermissionPrimingSkip() {
         if (permissionPrimingInstalled) return;
         permissionPrimingInstalled = true;
-        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+        Windows.add(root -> Windows.observeLayoutsCoalesced(root, 250L, () -> {
             try {
                 if (!root.hasWindowFocus() || !containsText(root, new String[] {"Set up on new device"})) return;
                 if (containsText(root, new String[] {"To use Location Services"})
@@ -339,7 +359,7 @@ public final class Hiders {
     private static void installFeatureIntroDismisser() {
         if (featureIntrosInstalled) return;
         featureIntrosInstalled = true;
-        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+        Windows.add(root -> Windows.observeLayoutsCoalesced(root, 250L, () -> {
             try {
                 if (!root.hasWindowFocus()) return;
                 if (containsText(root, new String[] {"Introducing the Instagram map", "Introducing instants"})) {
@@ -372,7 +392,7 @@ public final class Hiders {
     private static void installCustomizeSheetDismisser() {
         if (customizeSheetInstalled) return;
         customizeSheetInstalled = true;
-        Windows.add(root -> root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+        Windows.add(root -> Windows.observeLayoutsCoalesced(root, 250L, () -> {
             try {
                 if (!root.hasWindowFocus() || !containsAllText(root, CUSTOMIZE_SHEET_TEXTS)) return;
                 if (Windows.dismissDialog(root)) return;
@@ -388,7 +408,8 @@ public final class Hiders {
     }
 
     private static boolean containsText(View view, String[] needles) {
-        if (view instanceof TextView && view.isShown()) {
+        if (!view.isShown()) return false;
+        if (view instanceof TextView) {
             CharSequence text = ((TextView) view).getText();
             if (text != null) {
                 String t = text.toString();
@@ -404,10 +425,33 @@ public final class Hiders {
         return false;
     }
 
-    /** Every needle has to show up somewhere in the tree, not necessarily the same view. */
+    /** Match all labels in one visible-tree traversal, not one traversal per label. */
     private static boolean containsAllText(View view, String[] needles) {
-        for (String needle : needles) if (!containsText(view, new String[] {needle})) return false;
-        return true;
+        boolean[] found = new boolean[needles.length];
+        return collectTextMatches(view, needles, found, needles.length) == 0;
+    }
+
+    private static int collectTextMatches(View view, String[] needles, boolean[] found, int remaining) {
+        if (remaining == 0 || !view.isShown()) return remaining;
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null) {
+                String value = text.toString();
+                for (int i = 0; i < needles.length; i++) {
+                    if (!found[i] && value.contains(needles[i])) {
+                        found[i] = true;
+                        if (--remaining == 0) return 0;
+                    }
+                }
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount() && remaining != 0; i++) {
+                remaining = collectTextMatches(group.getChildAt(i), needles, found, remaining);
+            }
+        }
+        return remaining;
     }
 
     private static View findButtonByText(View view, String[] needles) {

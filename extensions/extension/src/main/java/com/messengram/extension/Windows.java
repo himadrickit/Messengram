@@ -70,6 +70,28 @@ public final class Windows {
         }
     }
 
+    /**
+     * Run a potentially expensive visible-tree scan at most once per interval.
+     * A pending scan is never cancelled by more layout events, so it still runs
+     * during continuous scrolling and after scrolling stops.
+     */
+    static void observeLayoutsCoalesced(View root, long delayMs, Runnable scan) {
+        final class Coalesced implements android.view.ViewTreeObserver.OnGlobalLayoutListener, Runnable {
+            boolean pending;
+            @Override public void onGlobalLayout() {
+                if (pending) return;
+                pending = true;
+                if (!root.postDelayed(this, delayMs)) pending = false;
+            }
+            @Override public void run() {
+                pending = false;
+                if (!root.isAttachedToWindow()) return;
+                try { scan.run(); } catch (Throwable ignored) { }
+            }
+        }
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new Coalesced());
+    }
+
     static boolean dismissDialog(View root) {
         WeakReference<Dialog> ref;
         synchronized (Windows.class) { ref = DIALOGS.get(root); }
