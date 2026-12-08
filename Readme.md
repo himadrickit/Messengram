@@ -1,3 +1,8 @@
+> **Messengram fork:** This source tree is based on Feurstagram. The upstream
+> documentation below is retained for attribution and may describe features or
+> commands that differ in this fork. Legacy preference keys, signing settings,
+> clone package ID and debug actions are intentionally unchanged for compatibility.
+
 <div align="center">
   <h1><img src="docs/assets/brand/readme-banner.png" alt="FeurStagram" width="1280" height="368"></h1>
   <p><strong>Instagram without Reels, feed, Explore or ads.</strong></p>
