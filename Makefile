@@ -14,7 +14,7 @@
 #   make check       sanity-check that the sources are the DM-only ones
 
 BUNDLE ?= Instagram.apkm
-FLAGS  ?= --clone --shrink --compress-dex
+FLAGS  ?= --clone --shrink --compress-dex --optimize-images
 LOG    ?= build.log
 # Optional native libraries to drop from the APK (comma separated), e.g.
 #   make build DROP_LIBS=librtc.so,libtorchmerged.so,libpytorchjnimerged.so

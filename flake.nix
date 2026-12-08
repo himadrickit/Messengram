@@ -56,7 +56,8 @@
             pkgs.zip
             pkgs.jq
             pkgs.git
-            pkgs.python3
+            (pkgs.python3.withPackages (ps: [ ps.pillow ]))
+            pkgs.jpegoptim
           ];
 
           ANDROID_HOME = "${androidSdk}/share/android-sdk";

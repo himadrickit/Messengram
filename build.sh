@@ -21,6 +21,7 @@
 #               after the Morphe CLI step, which would otherwise invalidate the
 #               CLI's own throwaway signature, so --shrink always finishes by
 #               signing with apksigner, same as a normal keystore-backed build.
+#   --optimize-images  losslessly recompress supported images (requires --compress-dex).
 #   --compress-dex  compress root DEX entries to reduce APK download size; needs
 #               zipalign, apksigner and FEURSTAGRAM_KEYSTORE_PASS. Startup and
 #               installed storage may increase. Use the existing signing key.
@@ -103,6 +104,7 @@ INSTALL=0
 DEBUG=0
 SHRINK=0
 COMPRESS_DEX=0
+OPTIMIZE_IMAGES=0
 CONTINUE_ON_ERROR=0
 for arg in "$@"; do
     case "$arg" in
@@ -111,13 +113,18 @@ for arg in "$@"; do
         --debug) DEBUG=1 ;;
         --shrink) SHRINK=1 ;;
         --compress-dex) COMPRESS_DEX=1 ;;
+        --optimize-images) OPTIMIZE_IMAGES=1 ;;
         --continue-on-error) CONTINUE_ON_ERROR=1 ;;
         *) APK="$arg" ;;
     esac
 done
 
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-    echo "usage: ./build.sh <instagram.apk|.apkm|.xapk|.apks> [--clone] [--install] [--debug] [--shrink] [--compress-dex] [--continue-on-error]" >&2
+    echo "usage: ./build.sh <instagram.apk|.apkm|.xapk|.apks> [--clone] [--install] [--debug] [--shrink] [--compress-dex] [--optimize-images] [--continue-on-error]" >&2
+    exit 1
+fi
+if [ "$OPTIMIZE_IMAGES" -eq 1 ] && [ "$COMPRESS_DEX" -ne 1 ]; then
+    echo "Error: --optimize-images requires --compress-dex (for alignment and signing)" >&2
     exit 1
 fi
 if { [ "$SHRINK" -eq 1 ] || [ "$COMPRESS_DEX" -eq 1 ]; } && [ -z "${FEURSTAGRAM_KEYSTORE_PASS:-}" ]; then
@@ -304,15 +311,21 @@ if [ "$SHRINK" -eq 1 ]; then
     echo "    size: $BEFORE -> $(du -h "$OUT" | cut -f1)"
 fi
 
+if [ "$OPTIMIZE_IMAGES" -eq 1 ]; then
+    echo "==> Losslessly optimizing images"
+    python3 "$DIR/scripts/optimize-pngs-lossless.py" "$OUT"
+fi
+
 if [ "$COMPRESS_DEX" -eq 1 ]; then
     ZIPALIGN="$(ls -d "${ANDROID_HOME:-}"/build-tools/*/zipalign 2>/dev/null | sort -V | tail -1 || true)"
     if [ -z "$ZIPALIGN" ]; then
         echo "Error: --compress-dex needs zipalign from Android SDK build-tools" >&2
         exit 1
     fi
-    BEFORE_DEX="$(du -h "$OUT" | cut -f1)"
+    BEFORE_DEX="$(wc -c < "$OUT")"
     bash "$DIR/scripts/compress-dex.sh" "$OUT" "$ZIPALIGN"
-    echo "    compressed APK: $BEFORE_DEX -> $(du -h "$OUT" | cut -f1)"
+    AFTER_DEX="$(wc -c < "$OUT")"
+    echo "    APK bytes before alignment/compression: $BEFORE_DEX -> $AFTER_DEX (unsigned)"
 fi
 
 if [ "$SIGN_WITH_APKSIGNER" -eq 1 ]; then

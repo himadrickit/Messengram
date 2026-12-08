@@ -43,7 +43,33 @@ for name in "${DEX[@]}"; do
     actual="$(unzip -p "$TMP/aligned.apk" "$name" | sha256sum | awk '{print $1}')"
     if [ "$expected" != "$actual" ]; then echo "DEX mismatch: $name" >&2; exit 1; fi
 done
+# Compare against an aligned copy of the original: zipalign itself can change
+# size, and re-deflating already-compressed DEX may increase it. Both candidates
+# need equal alignment before the comparison; neither has been signed yet.
+"$ZIPALIGN" -f -p 4 "$APK" "$TMP/original-aligned.apk"
+"$ZIPALIGN" -c -p 4 "$TMP/original-aligned.apk"
+REPACK_BYTES="$(wc -c < "$TMP/aligned.apk")"
+ORIGINAL_BYTES="$(wc -c < "$TMP/original-aligned.apk")"
+if [ "$REPACK_BYTES" -lt "$ORIGINAL_BYTES" ]; then
+    CHOSEN="$TMP/aligned.apk"
+    echo "    DEX repack: $ORIGINAL_BYTES -> $REPACK_BYTES bytes (aligned, unsigned)"
+else
+    CHOSEN="$TMP/original-aligned.apk"
+    echo "    DEX repack would not shrink APK ($ORIGINAL_BYTES vs $REPACK_BYTES bytes); keeping aligned original"
+fi
+# Check whichever archive is actually going forward, including the fallback.
+python3 - "$CHOSEN" <<'PYCHOSEN'
+import sys, zipfile
+try:
+    with zipfile.ZipFile(sys.argv[1]) as apk:
+        bad = apk.testzip()
+        if bad is not None:
+            raise ValueError("CRC mismatch: " + bad)
+except Exception as error:
+    print("Selected APK verification failed: " + str(error), file=sys.stderr)
+    sys.exit(1)
+PYCHOSEN
 # Copy to a sibling, then rename: do not destroy the original on a failed repack.
-cp "$TMP/aligned.apk" "$APK.dex-compressed.tmp"
+cp "$CHOSEN" "$APK.dex-compressed.tmp"
 mv -f "$APK.dex-compressed.tmp" "$APK"
-echo "    compressed and verified ${#DEX[@]} DEX files; APK must now be signed"
+echo "    verified ${#DEX[@]} DEX files; APK must now be signed"
