@@ -47,9 +47,9 @@ public final class NativeSettings {
             if (token == null || token.isEmpty()) return false;
             Bundle args = new Bundle();
             args.putString("IgSessionManager.SESSION_TOKEN_KEY", token);
-            args.putString("original_url", "instagram://explore/search");
+            args.putString("original_url", "instagram://search");
             Intent intent = new Intent();
-            intent.setClassName(activity, "com.instagram.urlhandlers.discovery.DiscoveryUrlHandlerActivity");
+            intent.setClassName(activity, "com.instagram.urlhandlers.search.SearchUrlHandlerActivity");
             intent.putExtra("com.instagram.url.extra.BUNDLE", args);
             activity.startActivity(intent);
             return true;
