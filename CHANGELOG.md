@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New patch "App lock": a PIN screen in front of the app, shown on a cold start and every return from the background. Set from the lock screen itself the first time (no settings page needed); the PIN is never stored, only an Android-Keystore-encrypted marker compared against it. No recovery flow beyond a reinstall; debug builds get a `RESET_PIN` ADB escape hatch.
+- Top bar: the account switcher (the account name, shown in the header) is now the profile button instead — a round avatar; tap presses the Profile tab, long-press opens the same account switcher as before (the title itself is still there, just not shown).
+- Dropped Docker entirely: Dockerfile and entrypoint.sh are gone, and the Makefile has one build path (`make build`/`release`/`reset`/...), all via `nix develop`. The Nix shell's cleanup for Docker's root-owned build output is gone with it.
+- `build.sh` no longer requires a `.env` file to exist (it only loads one if present); exporting the same variables in your shell, which the Nix path already expects, is enough on its own now.
+
 - Blend's icon in a thread's own header (next to the call buttons) is hidden, on top of its data already being refused.
 - The location and contacts "Set up on new device" priming screens (Instagram's own UI, shown independently of the manifest permission) are now advanced past automatically, since there's nothing left for them to grant.
 - The chat theme/font "Customize" bottom sheet is dismissed the moment it opens, closing the gap the activity-only "No theme picker" patch left (it's a bottom sheet, not a deep link).

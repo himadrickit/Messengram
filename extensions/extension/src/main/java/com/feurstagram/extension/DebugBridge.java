@@ -66,7 +66,7 @@ public final class DebugBridge {
 
     private static final String[] ACTIONS = {
             "SET", "GET", "REMOVE", "DUMP", "NAV", "TRACE", "RESET", "PING",
-            "TREE", "CLICK", "TOUCH", "FIELDS", "NETSTATS", "CAPTURE",
+            "TREE", "CLICK", "TOUCH", "FIELDS", "NETSTATS", "CAPTURE", "RESET_PIN",
     };
 
     private static boolean sInstalled;
@@ -274,6 +274,11 @@ public final class DebugBridge {
                 return sCapture == null ? "capture off" : "capturing next " + sCaptureLeft + " " + sCapture;
             case "RESET":
                 return reset();
+            case "RESET_PIN":
+                // The App lock's own escape hatch: debug builds only (this whole receiver is
+                // debug-only already), since there is no other way back in from a forgotten PIN.
+                AppLock.clearPin(context);
+                return "pin cleared; the lock screen will ask you to set a new one next launch";
             default:
                 return "unknown command " + command;
         }

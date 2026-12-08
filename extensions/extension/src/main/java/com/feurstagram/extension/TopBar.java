@@ -26,9 +26,13 @@ import java.lang.ref.WeakReference;
  * <h2>The Messages header</h2>
  * <ul>
  *   <li><b>Account switcher</b>: Instagram's own title with its dropdown, which sits
- *       in the middle of the header, is moved to the left, right after the profile
- *       button. It is moved, not rebuilt, so it still opens the account list.</li>
+ *       in the middle of the header, is moved to the left. It is moved, not rebuilt,
+ *       so it still opens the account list.</li>
  *   <li><b>Search</b>, first of the header's end buttons: presses the Search tab.</li>
+ *   <li><b>Settings</b>, last of the header's end buttons: Instagram's own entry
+ *       point for it lives on the Profile page, so this presses that tab (off
+ *       screen, since Messages is the only page shown) and then that page's own
+ *       menu button, rather than rebuilding the settings screens themselves.</li>
  * </ul>
  *
  * <h2>Why the pages are "requested"</h2>
@@ -41,8 +45,7 @@ import java.lang.ref.WeakReference;
  * One layout listener re-checks everything on each pass and puts back what
  * Instagram rebuilt. Views are found by resource name and nothing is stored in
  * Instagram's view tags. When the header changes shape in a later release, the
- * entries simply do not appear; the bar stays gone and the Profile page keeps the
- * Feurstagram settings button.
+ * entries simply do not appear; the bar stays gone either way.
  */
 public final class TopBar {
 
@@ -117,6 +120,7 @@ public final class TopBar {
                 if (end == null) return;
 
                 if (own(end, SearchButton.class) == null) addSearch(end);
+                if (own(end, SettingsButton.class) == null) addSettings(end);
                 placeTitle(header, start, end);
                 armDirectSearchBar(window, context);
 
@@ -346,12 +350,12 @@ public final class TopBar {
     // --- The account switcher -----------------------------------------------------------
 
     /**
-     * Moves the header's title, with the dropdown that goes with it, to the left,
-     * right after the profile button. The whole child of the header that holds the
-     * title is shifted, by what separates the title's left edge from where it
-     * should start, so the title and its dropdown arrow keep their relative places
-     * whatever the header does inside. The shift is re-measured on every pass, so
-     * a longer name, or a rebuilt header, is corrected on the next one.
+     * Moves the header's title, with the dropdown that goes with it, to the left. The
+     * whole child of the header that holds the title is shifted, by what separates the
+     * title's left edge from where it should start, so the title and its dropdown arrow
+     * keep their relative places whatever the header does inside. The shift is
+     * re-measured on every pass, so a longer name, or a rebuilt header, is corrected on
+     * the next one.
      */
     private static void placeTitle(View header, ViewGroup start, ViewGroup end) {
         if (header.getLayoutDirection() != View.LAYOUT_DIRECTION_LTR) return;
@@ -472,9 +476,96 @@ public final class TopBar {
         return null;
     }
 
+    // --- The settings button ----------------------------------------------------------
+
+    /**
+     * Opens Instagram's own Settings, whose entry point normally lives on the Profile
+     * page: Profile is pressed first (off screen, since Messages is the only page
+     * shown), then that page's own menu button once it is up — the settings screens
+     * themselves are Instagram's, untouched, just reached from here instead.
+     */
+    private static void openProfileMenu(View from) {
+        View tab = byId(from.getRootView(), from.getContext(), "profile_tab");
+        if (tab == null) return;
+        request("profile_tab");
+        tab.performClick();
+        final View window = from.getRootView();
+        final Context context = from.getContext();
+        final long deadline = SystemClock.uptimeMillis() + 2500L;
+        window.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    View menu = byId(window, context, "profile_menu");
+                    if (menu != null && menu.isShown() && menu.getWidth() > 0) {
+                        menu.performClick();
+                        return;
+                    }
+                    if (SystemClock.uptimeMillis() < deadline) window.postDelayed(this, 120L);
+                } catch (Throwable ignored) {
+                    // the profile page stays as it is
+                }
+            }
+        }, 200L);
+    }
+
+    /** Settings, last among the end buttons, at the size and colour of its neighbour. */
+    private static void addSettings(ViewGroup end) {
+        View neighbour = null;
+        for (int i = end.getChildCount() - 1; i >= 0; i--) {
+            View child = end.getChildAt(i);
+            if (child.getVisibility() == View.VISIBLE && child.getWidth() > 0 && child.getHeight() > 0) {
+                neighbour = child;
+                break;
+            }
+        }
+        if (neighbour == null) return; // not laid out yet: the next pass
+        Context context = end.getContext();
+        SettingsButton button = new SettingsButton(context, iconColor(neighbour), iconSize(neighbour));
+        button.setOnClickListener(TopBar::openProfileMenu);
+        button.setOnLongClickListener(v -> {
+            AppLockSettings.show(v);
+            return true;
+        });
+        // The 3-arg addView(view, index, params) overload, matching addSearch: proven to work
+        // through this same patch pipeline already, rather than reaching for a different one.
+        end.addView(button, end.getChildCount(), new ViewGroup.LayoutParams(neighbour.getWidth(), neighbour.getHeight()));
+        fitHeaderSides(context, end);
+    }
+
     // --- The views ------------------------------------------------------------------------
 
-    /** A magnifying glass in the header's own colour, on Instagram's 24-unit grid with a 2-unit stroke. */
+    /** Three bars (a “hamburger”), on the same 24-unit grid and stroke weight as the search icon. */
+    static final class SettingsButton extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int iconSize;
+
+        SettingsButton(Context context, int color, int iconSize) {
+            super(context);
+            this.iconSize = iconSize;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            setClickable(true);
+            setFocusable(true);
+            setContentDescription("Settings");
+            setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), null, null));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float unit = iconSize / 24f;
+            float left = (getWidth() - iconSize) / 2f;
+            float top = (getHeight() - iconSize) / 2f;
+            paint.setStrokeWidth(2f * unit);
+            for (float y : new float[] {7f, 12f, 17f}) {
+                canvas.drawLine(left + 4f * unit, top + y * unit, left + 20f * unit, top + y * unit, paint);
+            }
+        }
+    }
+
+    /** A magnifying glass    /** A magnifying glass in the header's own colour, on Instagram's 24-unit grid with a 2-unit stroke. */
     static final class SearchButton extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int iconSize;

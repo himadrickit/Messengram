@@ -7,6 +7,7 @@ import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.feurstagram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import com.feurstagram.patches.shared.Constants.EXTENSION
@@ -15,6 +16,12 @@ private const val SETTINGS_CLASS = "Lcom/feurstagram/extension/Entry;"
 
 private fun fieldType(instruction: Any?): String? =
     ((instruction as? ReferenceInstruction)?.reference as? FieldReference)?.type
+
+// Verified in the base APK for Instagram 456.1.0.56.78 (build 386215069).
+// Restrict this fingerprint to that resource ID instead of silently matching an
+// unrelated ViewGroup/View binder. Resource IDs can change on another APK or
+// during split merging; in that case fail the patch rather than hook the wrong UI.
+private const val TAB_BAR_ID_456 = 0x7f0b40b8L
 
 // The main tab-bar binder is an obfuscated class whose constructor takes the
 // tab-bar root View, pulls the tab_bar ViewGroup child out of it and stashes it
@@ -36,7 +43,9 @@ internal object TabBarBinderFingerprint : Fingerprint(
                         }
                     }
                 }
-                hasViewGroupField && hasViewField
+                hasViewGroupField && hasViewField && instructions.any { instruction ->
+                    (instruction as? WideLiteralInstruction)?.wideLiteral == TAB_BAR_ID_456
+                }
             } == true
     },
 )

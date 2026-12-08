@@ -45,7 +45,11 @@ set -euo pipefail
 # Note the "|| true" on the ls|head lookups below: under `pipefail` a glob that
 # matches nothing makes the whole substitution fail, and `set -e` would abort the
 # script before the "not found" message it is meant to feed could ever print.
-source .env
+#
+# .env is optional: GITHUB_TOKEN, FEURSTAGRAM_KEYSTORE_PASS and the rest can just as
+# well be exported in the shell already (what `nix develop` expects — see flake.nix),
+# so a missing .env is not an error, only a file this script has nothing to load from.
+[ -f .env ] && source .env
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The CLI jar was renamed morphe-cli-* -> morphe-desktop-* upstream at 1.11; accept both.
 CLI="$(ls -t "$DIR"/tools/morphe-cli-*.jar "$DIR"/tools/morphe-desktop-*.jar 2>/dev/null | head -1 || true)"
