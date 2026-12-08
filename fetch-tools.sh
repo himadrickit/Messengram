@@ -36,7 +36,7 @@ fetch_latest_jar() {
         fi
     done
     local release_json asset_name asset_url
-    release_json="$(curl -fsSL -H "User-Agent: feurstagram-build" "${AUTH_HEADER[@]}" \
+    release_json="$(curl -fsSL -H "User-Agent: messengram-build" "${AUTH_HEADER[@]}" \
         "https://api.github.com/repos/${repo}/releases/latest")"
     asset_name="$(printf '%s' "$release_json" | jq -r --arg re "$name_pattern" \
         '[.assets[] | select(.name | test($re))][0].name')"

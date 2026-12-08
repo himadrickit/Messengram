@@ -39,8 +39,8 @@ val brandingPatch = resourcePatch(
 
     execute {
         val foreground = object {}.javaClass.classLoader
-            .getResourceAsStream("feurstagram/messengram_foreground.xml")?.use { String(it.readBytes()) }
-            ?: throw PatchException("feurstagram/messengram_foreground.xml is missing from the patch bundle")
+            .getResourceAsStream("messengram/messengram_foreground.xml")?.use { String(it.readBytes()) }
+            ?: throw PatchException("messengram/messengram_foreground.xml is missing from the patch bundle")
 
         fun write(path: String, text: String) {
             val file = get(path)

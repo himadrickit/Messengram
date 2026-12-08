@@ -24,9 +24,9 @@ DROP_LIBS ?=
 STRIP_RES ?= raw/special_moments_h2_2026_halloween_halloween_ghosts_blackbg,raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio
 
 # nix develop -c <cmd> inherits whatever's already exported in your shell (GITHUB_TOKEN,
-# FEURSTAGRAM_KEYSTORE_PASS, ...), so these env assignments on the recipe line are the
+# MESSENGRAM_KEYSTORE_PASS, ...), so these env assignments on the recipe line are the
 # only thing that still needs passing explicitly.
-RUN = FEURSTAGRAM_DROP_LIBS="$(DROP_LIBS)" FEURSTAGRAM_STRIP_RES="$(STRIP_RES)" nix develop -c
+RUN = MESSENGRAM_DROP_LIBS="$(DROP_LIBS)" MESSENGRAM_STRIP_RES="$(STRIP_RES)" nix develop -c
 
 .PHONY: help build release status clean distclean reset check libs big tools
 
@@ -38,7 +38,7 @@ build:
 	@$(MAKE) --no-print-directory status
 
 release:
-	$(RUN) ./build.sh $(BUNDLE) $(FLAGS) 2>&1 | tee $(LOG)
+	$(RUN) ./build.sh $(BUNDLE) $(FLAGS) --slim-extension 2>&1 | tee $(LOG)
 	@$(MAKE) --no-print-directory status
 
 status:
@@ -65,45 +65,45 @@ reset:
 check:
 	@fail=0; \
 	chk() { if grep -q "$$2" "$$3"; then echo "ok       $$1"; else echo "MISSING  $$1"; fail=1; fi; }; \
-	chk "Back goes to Messages (TopBar)" redirectBack extensions/extension/src/main/java/com/feurstagram/extension/TopBar.java; \
-	chk "send exemption (Block)" isEssential extensions/extension/src/main/java/com/feurstagram/extension/Block.java; \
-	chk "background guard" blocksRequest extensions/extension/src/main/java/com/feurstagram/extension/BackgroundGuard.java; \
-	chk "DM-only navigation patch" "DM-only navigation" patches/src/main/kotlin/com/feurstagram/patches/settings/BackHistoryPatch.kt; \
-	chk "DM-only background patch" "DM-only background" patches/src/main/kotlin/com/feurstagram/patches/settings/BackgroundPatch.kt; \
-	chk "no theme picker patch" "No theme picker" patches/src/main/kotlin/com/feurstagram/patches/settings/ThemePickerPatch.kt; \
-	chk "adapter fingerprint (v456/v458)" ADAPTER_CLASS_STRINGS patches/src/main/kotlin/com/feurstagram/patches/shared/PatchHelpers.kt; \
-	chk "hook calls Entry" "extension/Entry;" patches/src/main/kotlin/com/feurstagram/patches/settings/SettingsEntryPointPatch.kt; \
-	chk "App lock patch" "App lock" patches/src/main/kotlin/com/feurstagram/patches/applock/AppLockPatch.kt; \
-	chk "App lock storage" "AndroidKeyStore" extensions/extension/src/main/java/com/feurstagram/extension/AppLock.java; \
-	for f in extensions/extension/src/main/java/com/feurstagram/extension/Settings.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/UpdateChecker.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/ReleaseVersion.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/Quoicouview.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/QuoicouviewIntro.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/StoriesTrayRow.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/Onboarding.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/FollowPrompt.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/TimerPill.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/TimerSettings.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/ExpressiveSwitch.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/CacheCleaner.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/RestartActivity.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/Grayscale.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/ProfileSettingsButton.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/Timer.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/HomeTabWatcher.java \
-	           extensions/extension/src/main/java/com/feurstagram/extension/LimitFeed.java \
-	           patches/src/main/kotlin/com/feurstagram/patches/restart/RestartRelayPatch.kt \
-	           patches/src/main/kotlin/com/feurstagram/patches/update/InstallPermissionPatch.kt \
-	           patches/src/main/kotlin/com/feurstagram/patches/network/FeedItemFilterPatch.kt \
-	           patches/src/main/kotlin/com/feurstagram/patches/network/LimitFeedToFollowingPatch.kt \
-	           patches/src/main/kotlin/com/feurstagram/patches/network/SuggestedTrayEntriesPatch.kt \
-	           patches/src/main/kotlin/com/feurstagram/patches/ui/CommentsPatch.kt \
-	           patches/src/main/kotlin/com/feurstagram/patches/display/GrayscalePatch.kt \
-	           patches/src/main/kotlin/com/feurstagram/patches/creation \
-	           patches/src/main/kotlin/com/feurstagram/patches/privacy \
-	           patches/src/main/kotlin/com/feurstagram/patches/quoicouview \
-	           patches/src/main/kotlin/com/feurstagram/patches/shared/ReelModel.kt \
+	chk "Back goes to Messages (TopBar)" redirectBack extensions/extension/src/main/java/com/messengram/extension/TopBar.java; \
+	chk "send exemption (Block)" isEssential extensions/extension/src/main/java/com/messengram/extension/Block.java; \
+	chk "background guard" blocksRequest extensions/extension/src/main/java/com/messengram/extension/BackgroundGuard.java; \
+	chk "DM-only navigation patch" "DM-only navigation" patches/src/main/kotlin/com/messengram/patches/settings/BackHistoryPatch.kt; \
+	chk "DM-only background patch" "DM-only background" patches/src/main/kotlin/com/messengram/patches/settings/BackgroundPatch.kt; \
+	chk "no theme picker patch" "No theme picker" patches/src/main/kotlin/com/messengram/patches/settings/ThemePickerPatch.kt; \
+	chk "adapter fingerprint (v456/v458)" ADAPTER_CLASS_STRINGS patches/src/main/kotlin/com/messengram/patches/shared/PatchHelpers.kt; \
+	chk "hook calls Entry" "extension/Entry;" patches/src/main/kotlin/com/messengram/patches/settings/SettingsEntryPointPatch.kt; \
+	chk "App lock patch" "App lock" patches/src/main/kotlin/com/messengram/patches/applock/AppLockPatch.kt; \
+	chk "App lock storage" "AndroidKeyStore" extensions/extension/src/main/java/com/messengram/extension/AppLock.java; \
+	for f in extensions/extension/src/main/java/com/messengram/extension/Settings.java \
+	           extensions/extension/src/main/java/com/messengram/extension/UpdateChecker.java \
+	           extensions/extension/src/main/java/com/messengram/extension/ReleaseVersion.java \
+	           extensions/extension/src/main/java/com/messengram/extension/Quoicouview.java \
+	           extensions/extension/src/main/java/com/messengram/extension/QuoicouviewIntro.java \
+	           extensions/extension/src/main/java/com/messengram/extension/StoriesTrayRow.java \
+	           extensions/extension/src/main/java/com/messengram/extension/Onboarding.java \
+	           extensions/extension/src/main/java/com/messengram/extension/FollowPrompt.java \
+	           extensions/extension/src/main/java/com/messengram/extension/TimerPill.java \
+	           extensions/extension/src/main/java/com/messengram/extension/TimerSettings.java \
+	           extensions/extension/src/main/java/com/messengram/extension/ExpressiveSwitch.java \
+	           extensions/extension/src/main/java/com/messengram/extension/CacheCleaner.java \
+	           extensions/extension/src/main/java/com/messengram/extension/RestartActivity.java \
+	           extensions/extension/src/main/java/com/messengram/extension/Grayscale.java \
+	           extensions/extension/src/main/java/com/messengram/extension/ProfileSettingsButton.java \
+	           extensions/extension/src/main/java/com/messengram/extension/Timer.java \
+	           extensions/extension/src/main/java/com/messengram/extension/HomeTabWatcher.java \
+	           extensions/extension/src/main/java/com/messengram/extension/LimitFeed.java \
+	           patches/src/main/kotlin/com/messengram/patches/restart/RestartRelayPatch.kt \
+	           patches/src/main/kotlin/com/messengram/patches/update/InstallPermissionPatch.kt \
+	           patches/src/main/kotlin/com/messengram/patches/network/FeedItemFilterPatch.kt \
+	           patches/src/main/kotlin/com/messengram/patches/network/LimitFeedToFollowingPatch.kt \
+	           patches/src/main/kotlin/com/messengram/patches/network/SuggestedTrayEntriesPatch.kt \
+	           patches/src/main/kotlin/com/messengram/patches/ui/CommentsPatch.kt \
+	           patches/src/main/kotlin/com/messengram/patches/display/GrayscalePatch.kt \
+	           patches/src/main/kotlin/com/messengram/patches/creation \
+	           patches/src/main/kotlin/com/messengram/patches/privacy \
+	           patches/src/main/kotlin/com/messengram/patches/quoicouview \
+	           patches/src/main/kotlin/com/messengram/patches/shared/ReelModel.kt \
 	           Dockerfile \
 	           entrypoint.sh \
 	           docs \

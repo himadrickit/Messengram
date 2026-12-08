@@ -114,29 +114,12 @@ I built this project for myself as an alternative to DFInstagram which hasn't be
 - [Security policy](SECURITY.md)
 - [Visual identity and asset sources](design/README.md)
 
-## How do I get notified when there is a new update ?
+## Updates and upstream contacts
 
-Feurstagram checks GitHub for a newer release on every launch and shows a
-download prompt when your build is out of date. This **automatic update check**
-is on by default and can be turned off in the Feurstagram settings page
-(Updates section).
-
-There is also a story on **the official Feurstagram** account every time there
-is an update. Feurstagram has moved to a **new account**, @feurstagram_off:
-
-- https://www.instagram.com/feurstagram_off/
-
-Just follow this account and you will get a new story on each release.
-
-## Community
-
-Join the Discord server to get support, follow updates, and discuss development:
-
-- https://discord.gg/Z9QvMw8s76
-
-## Contact
-
-Official email: **[feurstagram@gmail.com](mailto:feurstagram@gmail.com)**. Journalists can find facts, screenshots and logos in the [press kit](https://jean-voila.github.io/FeurStagram/press/).
+This Messengram fork does not currently include an automatic updater. Build or
+install updates manually, using the same signing key and package identity.
+Feurstagram's accounts, releases and contact details elsewhere in the historical
+upstream documentation refer to the upstream project, not Messengram.
 
 ## Installation
 
@@ -332,7 +315,7 @@ within the same session instead of forcing a reinstall.
    ```bash
    ./build.sh instagram.apk --clone --install
    ```
-   The signed result is written to `feurstagram.apk`.
+   The signed result is written to `Messengram.apk`.
 
    Add `--shrink` to also cut the install size, by dropping native libraries
    for every CPU architecture except one (`FEURSTAGRAM_KEEP_ABI`, default
@@ -353,7 +336,7 @@ within the same session instead of forcing a reinstall.
 Feurstagram/
 ├── build.sh                      # Build the bundle and apply it to an APK
 ├── patches/                      # Patches (Kotlin): where to inject, by fingerprint
-│   └── src/main/kotlin/com/feurstagram/patches/
+│   └── src/main/kotlin/com/messengram/patches/
 │       ├── network/              # Response filtering + feed-item filter + following-feed
 │       ├── settings/             # Settings entry points (tab bar) + Back history
 │       ├── quoicouview/          # Stories tray as a row of the Direct inbox
@@ -363,7 +346,7 @@ Feurstagram/
 │       ├── debug/                # ADB settings bridge (dev only, --debug)
 │       └── clone/                # Side-by-side package/label rename
 └── extensions/                   # Runtime code (Java), compiled and merged in
-    └── .../com/feurstagram/extension/
+    └── .../com/messengram/extension/
         ├── Block.java            # URI blocking rules + feed-item type filter
         ├── TopBar.java           # Profile / account switcher / search in the Messages header (no navbar)
         ├── Config.java           # SharedPreferences toggles + permanent lock
