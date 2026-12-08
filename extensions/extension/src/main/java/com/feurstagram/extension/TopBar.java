@@ -29,10 +29,8 @@ import java.lang.ref.WeakReference;
  *       in the middle of the header, is moved to the left. It is moved, not rebuilt,
  *       so it still opens the account list.</li>
  *   <li><b>Search</b>, first of the header's end buttons: presses the Search tab.</li>
- *   <li><b>Settings</b>, last of the header's end buttons: Instagram's own entry
- *       point for it lives on the Profile page, so this presses that tab (off
- *       screen, since Messages is the only page shown) and then that page's own
- *       menu button, rather than rebuilding the settings screens themselves.</li>
+ *   <li><b>Settings</b>, last of the header's end buttons: invokes Instagram's
+ *       native settings action with the active Messages session, without switching tabs.</li>
  * </ul>
  *
  * <h2>Why the pages are "requested"</h2>
@@ -478,37 +476,6 @@ public final class TopBar {
 
     // --- The settings button ----------------------------------------------------------
 
-    /**
-     * Opens Instagram's own Settings, whose entry point normally lives on the Profile
-     * page: Profile is pressed first (off screen, since Messages is the only page
-     * shown), then that page's own menu button once it is up — the settings screens
-     * themselves are Instagram's, untouched, just reached from here instead.
-     */
-    private static void openProfileMenu(View from) {
-        View tab = byId(from.getRootView(), from.getContext(), "profile_tab");
-        if (tab == null) return;
-        request("profile_tab");
-        tab.performClick();
-        final View window = from.getRootView();
-        final Context context = from.getContext();
-        final long deadline = SystemClock.uptimeMillis() + 2500L;
-        window.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    View menu = byId(window, context, "profile_menu");
-                    if (menu != null && menu.isShown() && menu.getWidth() > 0) {
-                        menu.performClick();
-                        return;
-                    }
-                    if (SystemClock.uptimeMillis() < deadline) window.postDelayed(this, 120L);
-                } catch (Throwable ignored) {
-                    // the profile page stays as it is
-                }
-            }
-        }, 200L);
-    }
-
     /** Settings, last among the end buttons, at the size and colour of its neighbour. */
     private static void addSettings(ViewGroup end) {
         View neighbour = null;
@@ -522,7 +489,7 @@ public final class TopBar {
         if (neighbour == null) return; // not laid out yet: the next pass
         Context context = end.getContext();
         SettingsButton button = new SettingsButton(context, iconColor(neighbour), iconSize(neighbour));
-        button.setOnClickListener(TopBar::openProfileMenu);
+        button.setOnClickListener(NativeSettings::open);
         button.setOnLongClickListener(v -> {
             AppLockSettings.show(v);
             return true;

@@ -4,6 +4,9 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.PatchException
+import com.feurstagram.patches.shared.addBridge
+import com.feurstagram.patches.shared.params
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
@@ -50,6 +53,15 @@ internal object TabBarBinderFingerprint : Fingerprint(
     },
 )
 
+// In build 386215069 the inbox is LX/018M; the string also anchors NotesTrayPatch.
+private object NativeSettingsInboxFingerprint : Fingerprint(
+    name = "onCreateView",
+    returnType = "Landroid/view/View;",
+    strings = listOf("list_setup_start"),
+)
+
+private const val NATIVE_SETTINGS = "Lcom/feurstagram/extension/NativeSettings;"
+
 @Suppress("unused")
 val settingsEntryPointPatch = bytecodePatch(
     name = "DM-only UI hook",
@@ -62,6 +74,68 @@ val settingsEntryPointPatch = bytecodePatch(
     extendWith(EXTENSION)
 
     execute {
+        // The bridge below deliberately uses the exact action and controller found
+        // in 456.1.0.56.78 arm64 build 386215069. Refuse other layouts rather than
+        // silently opening the wrong feature in an obfuscated future build.
+        val inbox = NativeSettingsInboxFingerprint.method
+        if (NativeSettingsInboxFingerprint.classDef.type != "LX/018M;") {
+            throw PatchException("Unsupported inbox class for native Settings action")
+        }
+        val controller = classDefBy("LX/0Itx;")
+        if (controller.methods.none {
+                it.name == "<init>" && it.params == listOf(
+                    "Landroidx/fragment/app/FragmentActivity;", "LX/06xD;",
+                    "Lcom/instagram/common/session/UserSession;", "LX/0Hcm;"
+                )
+            }) throw PatchException("Native Settings controller changed")
+        val action = classDefBy("LX/0Jl4;")
+        if (action.methods.none { it.name == "A02" && it.params.isEmpty() && it.returnType == "V" } ||
+            action.methods.none { it.name == "<init>" && it.params == listOf(
+                "LX/0Itx;", "Ljava/lang/String;", "I", "I"
+            ) }) throw PatchException("Native Settings action changed")
+        classDefBy("LX/0Hdj;") // The native tap_settings action must exist.
+
+        inbox.addInstructions(
+            0,
+            "invoke-static/range { p0 .. p0 }, $NATIVE_SETTINGS->rememberInbox(Ljava/lang/Object;)V",
+        )
+
+        mutableClassDefBy(NATIVE_SETTINGS).apply {
+            val stub = methods.singleOrNull {
+                it.name == "invokeNative" && it.params == listOf("Ljava/lang/Object;") && it.returnType == "Z"
+            } ?: throw PatchException("Native Settings bridge stub missing")
+            methods.remove(stub)
+            addBridge(
+                "invokeNative", listOf("Ljava/lang/Object;"), "Z", registers = 8,
+                """
+                    check-cast p0, LX/018M;
+                    invoke-virtual { p0 }, Landroidx/fragment/app/Fragment;->getActivity()Landroidx/fragment/app/FragmentActivity;
+                    move-result-object v1
+                    if-eqz v1, :unavailable
+                    invoke-virtual { p0 }, LX/018M;->getSession()LX/01xj;
+                    move-result-object v2
+                    instance-of v3, v2, Lcom/instagram/common/session/UserSession;
+                    if-eqz v3, :unavailable
+                    check-cast v2, Lcom/instagram/common/session/UserSession;
+                    new-instance v0, LX/0Itx;
+                    const/4 v4, 0x0
+                    invoke-direct { v0, v1, p0, v2, v4 }, LX/0Itx;-><init>(Landroidx/fragment/app/FragmentActivity;LX/06xD;Lcom/instagram/common/session/UserSession;LX/0Hcm;)V
+                    new-instance v1, LX/0Hdj;
+                    const-string v2, "tap_settings"
+                    const/4 v3, 0x0
+                    const/4 v4, 0x0
+                    invoke-direct { v1, v0, v2, v3, v4 }, LX/0Jl4;-><init>(LX/0Itx;Ljava/lang/String;II)V
+                    invoke-virtual { v1 }, LX/0Jl4;->A02()V
+                    const/4 v0, 0x1
+                    return v0
+                    :unavailable
+                    const/4 v0, 0x0
+                    return v0
+                """,
+                stub.accessFlags,
+            )
+        }
+
         TabBarBinderFingerprint.method.apply {
             // The value stored into the ViewGroup field is the tab_bar root; it's
             // a stable handle into the window, from which the watcher attaches the
