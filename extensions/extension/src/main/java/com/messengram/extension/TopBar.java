@@ -288,6 +288,7 @@ public final class TopBar {
     // --- Opening the Search page ------------------------------------------------------
 
     private static void openTab(View from, String name) {
+        if ("search_tab".equals(name) && NativeSettings.openSearch()) return;
         View tab = byId(from.getRootView(), from.getContext(), name);
         if (tab == null) return;
         request(name);
