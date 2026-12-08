@@ -9,6 +9,8 @@ import com.feurstagram.patches.shared.addBridge
 import com.feurstagram.patches.shared.params
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
@@ -135,6 +137,33 @@ val settingsEntryPointPatch = bytecodePatch(
                 stub.accessFlags,
             )
         }
+
+        // Instagram 456 also computes a themed tabBarHeight independently of the
+        // view's visibility. Rewrite only its verified (Activity)->int helper; the
+        // extension returns zero only for the main activity with navbar hidden.
+        val heightClass = mutableClassDefBy("LX/01sC;")
+        val heightMethod = heightClass.methods.singleOrNull { method ->
+            method.name == "A03" && method.params == listOf("Landroid/app/Activity;") &&
+                method.returnType == "I" && (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                method.implementation?.instructions?.any {
+                    (it as? WideLiteralInstruction)?.wideLiteral == 0x7f040e6aL
+                } == true
+        } ?: throw PatchException("Unsupported main tab-bar height helper")
+        val resultReturn = heightMethod.instructions.singleOrNull { it.opcode == Opcode.RETURN }
+            ?: throw PatchException("Unexpected tab-bar height return")
+        val resultRegister = (resultReturn as OneRegisterInstruction).registerA
+        // invoke-static (35c) can address only v0-v15; p0 is the final register
+        // of this static, single-parameter method. Fail instead of emitting invalid dex.
+        if (heightMethod.implementation!!.registerCount > 16 || resultRegister > 15) {
+            throw PatchException("Tab-bar height helper registers changed")
+        }
+        heightMethod.addInstructions(
+            resultReturn.location.index,
+            """
+                invoke-static { p0, v$resultRegister }, Lcom/feurstagram/extension/Hiders;->mainTabBarHeight(Landroid/app/Activity;I)I
+                move-result v$resultRegister
+            """,
+        )
 
         TabBarBinderFingerprint.method.apply {
             // The value stored into the ViewGroup field is the tab_bar root; it's

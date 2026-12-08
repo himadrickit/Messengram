@@ -79,6 +79,19 @@ public final class Hiders {
     }
 
     /**
+     * Instagram's main-activity tab-bar-height helper still returns the themed
+     * bar height when its view is GONE. Suppress only that app bar, never the
+     * system navigation inset or heights used by other Instagram activities.
+     */
+    public static int mainTabBarHeight(android.app.Activity activity, int original) {
+        if (activity != null && Config.isNavbarHidden()
+                && "com.instagram.mainactivity.InstagramMainActivity".equals(activity.getClass().getName())) {
+            return 0;
+        }
+        return original;
+    }
+
+    /**
      * Called by Instagram's Back handling with the depth of its tab history (the
      * tabs Back walks back through, oldest first): the depth to act on.
      *

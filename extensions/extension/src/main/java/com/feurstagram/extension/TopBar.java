@@ -227,6 +227,19 @@ public final class TopBar {
 
     /** The bottom bar and the side rail, and the divider drawn beside them. */
     private static void hideBar(View window, Context context) {
+        // This build reserves tabBarHeight on the main content container even
+        // after tab_bar is GONE. Clear only that named container's bottom margin;
+        // Android's system-navigation inset and other views' padding are untouched.
+        View content = byId(window, context, "layout_container_main");
+        if (content != null && content.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) content.getLayoutParams();
+            if (params.bottomMargin != 0) {
+                params.bottomMargin = 0;
+                content.setLayoutParams(params);
+            }
+        }
+        View shadow = byId(window, context, "tab_bar_shadow");
+        if (shadow != null && shadow.getVisibility() != View.GONE) shadow.setVisibility(View.GONE);
         for (String name : new String[] {"tab_bar", "ls_nav_bar"}) {
             View bar = byId(window, context, name);
             if (bar == null) continue;
