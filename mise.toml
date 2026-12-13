@@ -5,22 +5,66 @@ github-cli = "latest"
 jq = "latest"
 python = "latest"
 android-sdk = "latest"
+"github:tjko/jpegoptim" = "latest"
 
 [env]
 _.file = ".env"
 GRADLE_USER_HOME = "$HOME/.gradle"
+MESSENGRAM_STRIP_RES="raw/special_moments_h2_2026_halloween_halloween_ghosts_blackbg,raw/clips_watermark,raw/premium_reactions_educational_preview_noaudio"
+BUNDLE = "Instagram.apkm"
+FLAGS  = "--clone --shrink --compress-dex --optimize-images"
+LOG    = "build.log"
+LOCK = "$$GRADLE_USER_HOME/caches/journal-1/journal-1.lock"
 
-[tasks.sdk]
+[tasks.status]
+run = " grep -E 'Applied|Failed|Output:' $LOG || echo 'no $LOG yet: make build' "
+
+[tasks.build]
+run = "bash build.sh $BUNDLE $FLAGS --debug 2>&1 | tee $LOG"
+
+[tasks.release]
+run = "bash build.sh $BUNDLE $FLAGS --slim-extension 2>&1 | tee $LOG"
+
+[tasks.clean]
+run = ''' # Cleaning ...
+rm -f Messengram.apk $(LOG)
+rm -rf patches/build extensions/extension/build build/patch-report.json
+echo "Cleaned" 
+'''
+
+[tasks.distclean]
+depends = ["clean"]
+run = ''' # Cleaning Dist...
+rm -rf build
+echo "Cleaned Dist"
+'''
+
+[tasks.exdeps]
 description = "Setup for android sdk"
-run = '''
+run = ''' # Installing Deps
+echo "Installing SDK tools"
 android sdk install platform-tools
 android sdk install platforms/android-35
 android sdk install build-tools/35.0.0
 android sdk install build-tools/36.0.0
+bash fetch-tools.sh 
+echo "Installing Pillow"
+python -m pip install pillow
 '''
 
-[tasks.jar]
-description = "Setup for jars"
-run = '''
-bash fetch-tools.sh
+[tasks.keystore]
+description = "Generate release.keystore (once — needs KEYSTORE_PASS in .env)"
+run = '''keytool -genkeypair -keystore release.keystore -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" -dname "CN=Messengram, OU=Dev, O=Messengram, C=BD"'''
+
+[tasks.unlock]
+run = ''' # Gradle unlocked
+./gradlew --stop >/dev/null 2>&1 || true; \
+if [ -e "$LOCK" ]; then rm -f "$LOCK"; echo "Gradle lock cleared."; else echo "No stale Gradle lock found."; fi'
 '''
+
+[tasks.check]
+description = "Repo integrity: patches present, stale files absent, bundle + jars ready"
+run = "bash check.sh"
+
+[hooks]
+postinstall = { task = "exdeps" }
