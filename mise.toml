@@ -27,7 +27,7 @@ run = "bash build.sh $BUNDLE $FLAGS --slim-extension 2>&1 | tee $LOG"
 
 [tasks.clean]
 run = ''' # Cleaning ...
-rm -f Messengram.apk $(LOG)
+rm -f Messengram.apk $LOG
 rm -rf patches/build extensions/extension/build build/patch-report.json
 echo "Cleaned" 
 '''
