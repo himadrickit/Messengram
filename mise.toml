@@ -18,3 +18,9 @@ android sdk install platforms/android-35
 android sdk install build-tools/35.0.0
 android sdk install build-tools/36.0.0
 '''
+
+[tasks.jar]
+description = "Setup for jars"
+run = '''
+bash fetch-tools.sh
+'''
