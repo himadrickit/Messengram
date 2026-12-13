@@ -1,0 +1,20 @@
+[tools]
+java = "temurin-21"
+gradle = "latest"
+github-cli = "latest"
+jq = "latest"
+python = "latest"
+android-sdk = "latest"
+
+[env]
+_.file = ".env"
+GRADLE_USER_HOME = "$HOME/.gradle"
+
+[tasks.sdk]
+description = "Setup for android sdk"
+run = '''
+android sdk install platform-tools
+android sdk install platforms/android-35
+android sdk install build-tools/35.0.0
+android sdk install build-tools/36.0.0
+'''

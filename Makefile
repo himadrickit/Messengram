@@ -26,7 +26,7 @@ STRIP_RES ?= raw/special_moments_h2_2026_halloween_halloween_ghosts_blackbg,raw/
 # nix develop -c <cmd> inherits whatever's already exported in your shell (GITHUB_TOKEN,
 # MESSENGRAM_KEYSTORE_PASS, ...), so these env assignments on the recipe line are the
 # only thing that still needs passing explicitly.
-RUN = MESSENGRAM_DROP_LIBS="$(DROP_LIBS)" MESSENGRAM_STRIP_RES="$(STRIP_RES)" nix develop -c
+RUN = MESSENGRAM_DROP_LIBS="$(DROP_LIBS)" MESSENGRAM_STRIP_RES="$(STRIP_RES)"
 
 .PHONY: help build release status clean distclean reset check libs big tools
 
