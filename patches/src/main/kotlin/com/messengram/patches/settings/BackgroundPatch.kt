@@ -45,9 +45,7 @@ private fun notifyCall(instruction: Any?): MethodReference? {
 @Suppress("unused")
 val backgroundPatch = bytecodePatch(
     name = "DM-only background",
-    description = "Stops the app's processes after it has been off screen for three minutes (twenty " +
-        "seconds with notifications off), cancels its background requests, and shows only Direct " +
-        "notifications.",
+    description = "Restricts known background feed fetches and filters non-message notifications while preserving calls and messages.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
@@ -55,8 +53,8 @@ val backgroundPatch = bytecodePatch(
     extendWith(EXTENSION)
 
     execute {
-        // Every process of the app starts its own idle check. onCreate has 34 registers, so
-        // p0 is v33: out of reach of a plain invoke (v0 to v15), hence the range form.
+        // The guard classifies a small set of background feed fetches only;
+        // it never kills app processes or cancels scheduled jobs.
         AppCreateFingerprint.method.addInstructions(
             0,
             "invoke-static/range { p0 .. p0 }, $GUARD->start(Landroid/app/Application;)V",
@@ -67,11 +65,6 @@ val backgroundPatch = bytecodePatch(
             0,
             "invoke-static/range { p0 .. p0 }, $HIDERS->startWindowHiders(Landroid/app/Application;)V",
         )
-
-        // A push gives the woken app a full window to do its work.
-        runCatching {
-            PushReceivedFingerprint.method.addInstructions(0, "invoke-static { }, $GUARD->onPush()V")
-        }
 
         // Every notification the app posts goes through the Direct-only check.
         classDefForEach classes@{ cls ->

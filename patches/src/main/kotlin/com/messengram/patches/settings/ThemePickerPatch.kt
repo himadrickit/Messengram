@@ -33,7 +33,7 @@ val themePickerPatch = bytecodePatch(
     name = "No theme picker",
     description = "Closes the chat theme and font picker and the custom background cropper as soon as " +
         "they open. Themes already on a chat are left alone.",
-    default = true,
+    default = false,
 ) {
     compatibleWith(COMPATIBILITY_INSTAGRAM)
 

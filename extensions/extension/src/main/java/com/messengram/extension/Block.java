@@ -75,16 +75,6 @@ public final class Block {
     };
 
     /**
-     * Chat themes: the catalogue the picker shows and the preview of a customised theme.
-     * Cancelled for good, so no theme data is fetched; the theme a thread already has comes
-     * with the thread itself and is not touched here.
-     */
-    private static final String[] CHAT_THEMES = {
-            "/direct_v2/selectable_themes/",
-            "/direct_v2/threads/customized_theme_preview/",
-    };
-
-    /**
      * Hosts that are only analytics, ads or test endpoints. The capture of a closed app showed
      * test-gateway.instagram.com and graph.facebook.com being reached; nothing a Direct-messages
      * app needs lives on them.
@@ -113,14 +103,8 @@ public final class Block {
         return path != null && containsAny(path.toLowerCase(java.util.Locale.ROOT), META_AI);
     }
 
-    /**
-     * In basic mode (Data Saver) video is not fetched from the CDN. Photos are: a photo in a
-     * chat, and the one just sent, must always load.
-     */
-    static boolean isMedia(String host, String path) {
-        if (host == null || path == null || !host.endsWith(".fbcdn.net") || !DataSaver.isBasicMode()) return false;
-        return path.contains(".mp4") || path.contains(".m4s") || path.contains("/o1/v/") || path.contains("/v/t16/");
-    }
+    // Do not infer media type from CDN URLs: voice notes and video can share
+    // containers and paths. Blocking them also breaks audio playback.
 
     /**
      * Sending something: the upload hosts, the upload and finish requests, and the Direct
@@ -130,10 +114,6 @@ public final class Block {
         if (host != null && host.startsWith("rupload.")) return true;
         return path != null && (path.contains("/rupload") || path.contains("/upload_")
                 || path.contains("/direct_v2/threads/broadcast/"));
-    }
-
-    static boolean isChatTheme(String path) {
-        return path != null && containsAny(path, CHAT_THEMES);
     }
 
     static boolean isTelemetry(String path) {
@@ -154,21 +134,17 @@ public final class Block {
         boolean storySeen = !telemetry && Ghost.isStorySeen(uri) && Ghost.hideStoryViews();
         boolean comments = Comments.isCommentList(path) && Config.isCommentsBlocked();
         boolean essential = isEssential(uri.getHost(), path);
-        boolean theme = !essential && isChatTheme(path);
         boolean tracker = !essential && isTracker(uri.getHost());
         boolean metaAi = !essential && isMetaAi(path);
-        boolean media = !essential && isMedia(uri.getHost(), path);
         boolean background = BackgroundGuard.blocksRequest(path) && !essential;
-        if (theme || tracker || metaAi || media || background) {
+        if (tracker || metaAi || background) {
             DebugBridge.notice("Messengram blocked: " + uri.getHost() + path);
         }
         if (DebugBridge.isNetworkTraceEnabled()) {
-            Log.i("FeurNet", (telemetry || storySeen || comments || theme || tracker || metaAi || media || background ? "cancel " : "request ") + uri.getHost() + " " + path);
+            Log.i("FeurNet", (telemetry || storySeen || comments || tracker || metaAi || background ? "cancel " : "request ") + uri.getHost() + " " + path);
         }
-        if (theme) throw new IOException("Chat themes blocked by Messengram");
         if (tracker) throw new IOException("Tracker host blocked by Messengram");
         if (metaAi) throw new IOException("Meta AI blocked by Messengram");
-        if (media) throw new IOException("Media blocked in basic mode by Messengram");
         if (background) throw new IOException("Background fetch blocked by Messengram");
         if (comments) throw new IOException("Comments blocked by Messengram");
         if (telemetry) throw new IOException("Telemetry blocked by Messengram");

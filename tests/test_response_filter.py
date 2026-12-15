@@ -66,6 +66,13 @@ public class Harness {
             "https://i.instagram.com/api/v1/async_critical_notices/", "https://i.instagram.com/api/v1/commerce/",
             "https://example.com/api/v1/feed/timeline/", "https://instagram.com.evil.test/api/v1/feed/timeline/"};
         for (String url : allowed) if (Block.hidesResponse(URI.create(url))) throw new AssertionError(url);
+        // Theme requests and CDN-hosted voice/audio must not be blocked merely
+        // because Android Data Saver is on. Native chat customization is retained.
+        DataSaver.basic = true;
+        Block.onRequest(URI.create("https://i.instagram.com/api/v1/direct_v2/selectable_themes/"));
+        Block.onRequest(URI.create("https://i.instagram.com/api/v1/direct_v2/threads/customized_theme_preview/"));
+        Block.onRequest(URI.create("https://scontent.fbcdn.net/v/t16/example.mp4"));
+        DataSaver.basic = false;
         Config.block = false;
         if (Block.hidesResponse(URI.create("https://i.instagram.com/api/v1/feed/timeline/"))) throw new AssertionError("toggle off");
         Config.block = true;
@@ -118,7 +125,7 @@ class ResponseFilterTests(unittest.TestCase):
             + "".join(f"static boolean is{x}Blocked() {{ return block; }}" for x in
                       ("Feed", "Stories", "Explore", "Reels", "Suggested", "Ads", "Telemetry", "Comments", "ProfileGrid")) + "}")
         (cls.build / "BackgroundGuard.java").write_text("package com.messengram.extension; class BackgroundGuard { static boolean blocksRequest(String p) { return false; } }")
-        (cls.build / "DataSaver.java").write_text("package com.messengram.extension; class DataSaver { static boolean onMobileData() { return false; } static boolean isBasicMode() { return false; } }")
+        (cls.build / "DataSaver.java").write_text("package com.messengram.extension; class DataSaver { static boolean basic; static boolean onMobileData() { return false; } static boolean isBasicMode() { return basic; } }")
         (cls.build / "DebugBridge.java").write_text("package com.messengram.extension; class DebugBridge {"
             "static boolean isNetworkTraceEnabled() { return false; }"
             "static void notice(String t) { }"

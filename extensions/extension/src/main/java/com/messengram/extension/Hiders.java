@@ -6,7 +6,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.HorizontalScrollView;
-import android.view.KeyEvent;
 import android.widget.TextView;
 
 import java.util.Locale;
@@ -31,7 +30,6 @@ public final class Hiders {
         try {
             Windows.start(app);
             installPermissionPrimingSkip();
-            installCustomizeSheetDismisser();
             installFeatureIntroDismisser();
         } catch (Throwable ignored) {
             // Never prevent Instagram from starting because of a UI helper.
@@ -59,7 +57,6 @@ public final class Hiders {
         observer.addOnGlobalLayoutListener(new ThreadsButtonHider(root));
         installBlendIconHider();
         installPermissionPrimingSkip();
-        installCustomizeSheetDismisser();
         // Bottom-navigation icons, each shown/hidden independently. These use the
         // inverted "nav_show_<tab>" preference (true = shown). Home has its own
         // hider: it carries the settings gesture, so it may only go when another
@@ -321,38 +318,19 @@ public final class Hiders {
 
     private static boolean permissionPrimingInstalled;
 
-    // Narrow English-only match: do not click generic Allow/Continue on unrelated
-    // onboarding, account, security or Android permission screens. The location
-    // continuation is safe only when neither location permission is declared.
+    // Skip only Instagram's own identified setup screens using explicit negative
+    // actions. Never click Continue/Allow or grant Android runtime permissions.
     private static void installPermissionPrimingSkip() {
         if (permissionPrimingInstalled) return;
         permissionPrimingInstalled = true;
         Windows.add(root -> Windows.observeLayoutsCoalesced(root, 250L, () -> {
             try {
                 if (!root.hasWindowFocus() || !containsText(root, new String[] {"Set up on new device"})) return;
-                if (containsText(root, new String[] {"To use Location Services"})
-                        && !declaresPermission(root.getContext(), "android.permission.ACCESS_FINE_LOCATION")
-                        && !declaresPermission(root.getContext(), "android.permission.ACCESS_COARSE_LOCATION")) {
-                    clickOnce(findButtonByText(root, new String[] {"continue"}));
-                } else if (containsText(root, new String[] {"Allow access to contacts to find people to follow"})
-                        && !declaresPermission(root.getContext(), "android.permission.READ_CONTACTS")) {
-                    clickOnce(findButtonByText(root, new String[] {"skip"}));
+                if (containsText(root, new String[] {"To use Location Services", "Allow access to contacts to find people to follow"})) {
+                    clickOnce(findButtonByText(root, new String[] {"skip", "not now"}));
                 }
             } catch (Throwable ignored) { }
         }));
-    }
-
-    private static boolean declaresPermission(Context context, String wanted) {
-        try {
-            android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(
-                    context.getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS);
-            if (info.requestedPermissions != null) for (String permission : info.requestedPermissions) {
-                if (wanted.equals(permission)) return true;
-            }
-            return false;
-        } catch (Throwable error) {
-            return true; // cannot establish it is safe; leave the screen alone
-        }
     }
 
     private static boolean featureIntrosInstalled;
@@ -380,33 +358,6 @@ public final class Hiders {
         }
     }
 
-    private static boolean customizeSheetInstalled;
-
-    // The chat theme/font picker ("Customize", with its own "Theme" and "Font" tabs and
-    // "Preview"/"Apply" buttons) is a bottom sheet, not a screen reachable only from a
-    // deep link, so the activity-level patch that closes the deep-link entry points
-    // ("No theme picker") never sees it. Matched on this whole combination, since
-    // "Customize" alone is used elsewhere in the app for unrelated things.
-    private static final String[] CUSTOMIZE_SHEET_TEXTS = {"Customize", "Theme", "Font", "Preview", "Apply"};
-
-    private static void installCustomizeSheetDismisser() {
-        if (customizeSheetInstalled) return;
-        customizeSheetInstalled = true;
-        Windows.add(root -> Windows.observeLayoutsCoalesced(root, 250L, () -> {
-            try {
-                if (!root.hasWindowFocus() || !containsAllText(root, CUSTOMIZE_SHEET_TEXTS)) return;
-                if (Windows.dismissDialog(root)) return;
-                // A real back-press on this window's own decor view: standard Android
-                // bottom sheets and dialogs already dismiss themselves on it, so this
-                // asks for the same thing the user's own back gesture would.
-                root.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
-                root.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
-            } catch (Throwable ignored) {
-                // the sheet stays
-            }
-        }));
-    }
-
     private static boolean containsText(View view, String[] needles) {
         if (!view.isShown()) return false;
         if (view instanceof TextView) {
@@ -423,35 +374,6 @@ public final class Hiders {
             }
         }
         return false;
-    }
-
-    /** Match all labels in one visible-tree traversal, not one traversal per label. */
-    private static boolean containsAllText(View view, String[] needles) {
-        boolean[] found = new boolean[needles.length];
-        return collectTextMatches(view, needles, found, needles.length) == 0;
-    }
-
-    private static int collectTextMatches(View view, String[] needles, boolean[] found, int remaining) {
-        if (remaining == 0 || !view.isShown()) return remaining;
-        if (view instanceof TextView) {
-            CharSequence text = ((TextView) view).getText();
-            if (text != null) {
-                String value = text.toString();
-                for (int i = 0; i < needles.length; i++) {
-                    if (!found[i] && value.contains(needles[i])) {
-                        found[i] = true;
-                        if (--remaining == 0) return 0;
-                    }
-                }
-            }
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount() && remaining != 0; i++) {
-                remaining = collectTextMatches(group.getChildAt(i), needles, found, remaining);
-            }
-        }
-        return remaining;
     }
 
     private static View findButtonByText(View view, String[] needles) {
