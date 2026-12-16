@@ -2,6 +2,7 @@ package com.messengram.extension;
 
 import android.content.Context;
 import android.content.res.Resources;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -318,15 +319,25 @@ public final class Hiders {
 
     private static boolean permissionPrimingInstalled;
 
-    // Skip only Instagram's own identified setup screens using explicit negative
-    // actions. Never click Continue/Allow or grant Android runtime permissions.
+    // Experimental: the location setup page has no Skip. Try one Back action
+    // per window, scoped to the exact English setup page. This is NOT a real
+    // onboarding transition and may leave setup uncompleted or close the app.
+    // Never click Continue/Allow or grant Android runtime permissions.
+    private static final java.util.Set<View> LOCATION_BACK_ATTEMPTED =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<View, Boolean>());
     private static void installPermissionPrimingSkip() {
         if (permissionPrimingInstalled) return;
         permissionPrimingInstalled = true;
         Windows.add(root -> Windows.observeLayoutsCoalesced(root, 250L, () -> {
             try {
                 if (!root.hasWindowFocus() || !containsText(root, new String[] {"Set up on new device"})) return;
-                if (containsText(root, new String[] {"To use Location Services", "Allow access to contacts to find people to follow"})) {
+                if (containsText(root, new String[] {"To use Location Services"})
+                        && containsText(root, new String[] {"How you can use Location Services"})) {
+                    if (LOCATION_BACK_ATTEMPTED.add(root)) {
+                        root.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
+                        root.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
+                    }
+                } else if (containsText(root, new String[] {"Allow access to contacts to find people to follow"})) {
                     clickOnce(findButtonByText(root, new String[] {"skip", "not now"}));
                 }
             } catch (Throwable ignored) { }

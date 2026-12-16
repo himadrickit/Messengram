@@ -23,6 +23,9 @@ class MessagingRestoreTests(unittest.TestCase):
         self.assertIn('"skip", "not now"', part)
         self.assertNotIn('"continue"', part)
         self.assertNotIn('"allow"', part)
+        self.assertIn('LOCATION_BACK_ATTEMPTED.add(root)', part)
+        self.assertIn('KeyEvent.KEYCODE_BACK', part)
+        self.assertIn('How you can use Location Services', part)
 
     def test_no_process_killing_or_job_cancellation(self):
         java = (EXT / 'BackgroundGuard.java').read_text()
